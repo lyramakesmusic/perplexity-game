@@ -190,19 +190,13 @@ progress::-moz-progress-bar{background:var(--gold)}
 <dialog><form method="dialog"><button aria-label="Close">×</button></form><h2></h2><div id="content"></div></dialog>
 <script type="module">export const MULTIPLIER = { keysmash: 1, salad: 1, bullshit: 1.2, actual: 1.5 };
 
-// Bonuses multiply average bits before conversion to perplexity.
+// The opening establishes context. Smooth short entries with four zero-bit slots.
 export function finalScore(tokens, verdict) {
-  const ppl = perplexity(tokens);
-  return Math.pow(ppl, MULTIPLIER[verdict] ?? 1);
-}
-
-export function perplexity(tokens) {
   const scored = tokens.filter(t => t.text.trim());
   if (!scored.length) return 0;
-  const mean = scored.reduce((s, t) => s + t.bits, 0) / scored.length;
-  return Math.pow(2, mean);
+  const bits = scored.reduce((sum, t, i) => sum + t.bits * Math.min(1, (i + 1) / 4), 0);
+  return 2 ** (bits * (MULTIPLIER[verdict] ?? 1) / (scored.length + 4));
 }
-
 
 ;
 // Browser ONNX Runtime Web scorer for Qwen3.5-0.8B-Base (Q4) with baked last-token circuit hooks.
@@ -697,7 +691,7 @@ $('#history').onclick=()=>{
  }
 }
 $('#help').onclick=()=>{
- show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. Bonuses apply to average bits before conversion to perplexity.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
+ show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. The first three tokens count for 25%, 50% and 75% while the model gets its bearings. We divide the weighted bits by the token count plus four and apply bonuses before converting to points.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
 }
 dialog.onclick=e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()}
 window.addEventListener('resize',()=>{if(!field.hidden)resize();else if(current)sizeType(sentence(current))})

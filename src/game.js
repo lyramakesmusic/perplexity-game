@@ -178,7 +178,7 @@ $('#history').onclick=()=>{
  }
 }
 $('#help').onclick=()=>{
- show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. Bonuses apply to average bits before conversion to perplexity.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
+ show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. The first three tokens count for 25%, 50% and 75% while the model gets its bearings. We divide the weighted bits by the token count plus four and apply bonuses before converting to points.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
 }
 dialog.onclick=e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()}
 window.addEventListener('resize',()=>{if(!field.hidden)resize();else if(current)sizeType(sentence(current))})
