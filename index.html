@@ -755,43 +755,74 @@ function renderCard(game,hide=false){
  c.stroke(new Path2D(faces[Object.keys(labels).indexOf(game.verdict)]))
  c.restore()
  const number=fmt(game.value)
- c.font='700 245px P'
- const scale=Math.min(1,838/c.measureText(number).width)
- const half=scale*c.measureText(number).width/2
- text(number,540,268+83*scale,245*scale,700,violet,'center')
- icon('#rays',540-half-22,220,1.13,-1);icon('#rays',540+half+22,220,1.13)
- box(47,421,994,178,19,ink)
- box(42,414,994,178,19,cream,4)
- const colors=['#244fba','#4a43bc','#713ac2','#8c35b7','#ae2c91','#d72056','#d8322a','#df4800']
+ const colors=['#515b85','#585582','#66517f','#794e7b','#91486a','#a33f56','#ad423c','#b54c25']
  const chunks=game.tokens.map(t=>({s:t.text.replace(/\s/g,' '),color:colors[Math.min(7,Math.max(0,Math.floor(t.bits/2)))]}))
- if(hide){
-   const step=Math.min(110,916/chunks.length)
-   chunks.forEach((t,i)=>box(540-step*chunks.length/2+i*step,475,step*.86,56,5,t.color))
- }else{
-   let lines,font
-   for(font=60;font>=20;font-=2){
-     c.font='600 '+font+'px P, sans-serif'
-     lines=[[]];let used=0
-     for(const t of chunks){
-       const len=c.measureText(t.s).width
-       if(used && used+len>928){lines.push([]);used=0}
-       lines.at(-1).push({...t,len});used+=len
-     }
-     if(lines.length*font*1.16<=146)break
+ const words=[]
+ for(const t of chunks){
+   for(const s of t.s.split(/( +)/).filter(Boolean)){
+     if(!words.length || s.startsWith(' '))words.push([])
+     words.at(-1).push({...t,s})
    }
-   const gap=Math.min(146/lines.length,font*1.16)
-   lines.forEach((line,i)=>{
-     const length=line.reduce((s,t)=>s+t.len,0)
-     c.save();c.translate(540,503+(i-(lines.length-1)/2)*gap+gap*.26)
-     c.scale(Math.min(1,928/length),Math.min(1,gap/font))
-     let x=-length/2
-     for(const t of line){text(t.s,x,0,font,600,t.color);x+=t.len}
-     c.restore()
+ }
+ function wrap(size){
+   c.font='500 '+size+'px P, sans-serif'
+   const lines=[{parts:[],width:0}]
+   let line=lines[0]
+   function newline(){line={parts:[],width:0};lines.push(line)}
+   function add(t){
+     if(!line.width && !t.s.trim())return
+     const width=c.measureText(t.s).width
+     if(line.width+width>934)newline()
+     line.parts.push({...t,width});line.width+=width
+   }
+   for(const word of words){
+     const width=word.reduce((n,t)=>n+c.measureText(t.s).width,0)
+     if(line.width && line.width+width>934)newline()
+     for(const t of word){
+       if(width>934)for(const ch of t.s)add({...t,s:ch})
+       else add(t)
+     }
+   }
+   return lines
+ }
+ let size=42,lines=hide?[]:wrap(size)
+ while(lines.length*size*1.22>264 && size>26)lines=wrap(--size)
+ const maxRows=Math.floor(264/(size*1.22))
+ if(lines.length>maxRows){
+   lines.length=maxRows
+   const last=lines.at(-1)
+   const dots={s:'...',color:ink,width:c.measureText('...').width}
+   while(last.width+dots.width>934)last.width-=last.parts.pop().width
+   last.parts.push(dots);last.width+=dots.width
+ }
+ const height=Math.max(154,lines.length*size*1.22+36)
+ const top=588-height,cy=(top+126)/2
+ const numSize=Math.min(182,(top-146)*.95)
+ c.font='600 '+numSize+'px P'
+ const scale=Math.min(1,792/c.measureText(number).width)
+ const half=scale*c.measureText(number).width/2
+ text(number,540,cy+.34*numSize*scale,numSize*scale,600,'#52379e','center')
+ icon('#rays',540-half-20,cy-24,.7,-1);icon('#rays',540+half+20,cy-24,.7)
+ box(47,top+5,994,height,19,ink)
+ box(42,top,994,height,19,cream,3)
+ if(hide){
+   const step=Math.min(96,916/chunks.length)
+   chunks.forEach((t,i)=>box(540-step*chunks.length/2+i*step,top+height/2-22,step*.86,44,4,t.color))
+ }else{
+   lines.forEach(({parts,width},i)=>{
+     const y=top+height/2+(i-(lines.length-1)/2)*size*1.22+size*.34
+     let x=540-width/2
+     for(const t of parts){text(t.s,x,y,size,500,t.color);x+=t.width}
    })
  }
- text('lyramakesmusic.github.io/perplexity-game',540,650,27,500,ink,'center')
- box(3,3,1074,674,46,'transparent',6)
- return canvas
+ text('lyramakesmusic.github.io/perplexity-game',540,648,27,500,'#534963','center')
+ box(3,3,1074,674,46,'transparent',5)
+ const small=document.createElement('canvas')
+ small.width=600;small.height=378
+ const ctx=small.getContext('2d')
+ ctx.imageSmoothingQuality='high'
+ ctx.drawImage(canvas,0,0,600,378)
+ return small
 }
 function previewArt(){
  const {c,canvas,box,text,icon,grid}=graphic(1200,630)
