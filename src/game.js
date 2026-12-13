@@ -49,7 +49,7 @@ let games=[]
 try{games=JSON.parse(localStorage.getItem(storage)||'[]').map(g=>({...g,value:finalScore(g.tokens,g.verdict)}))}catch{}
 function limitInput(){
  if(!inputTokenizer)return false
- const ids=inputTokenizer.encode(field.value,{add_special_tokens:false})
+ const ids=inputTokenizer.encode(field.value.trimEnd(),{add_special_tokens:false})
  if(ids.length<=63)return false
  const pos=field.selectionStart
  // Never end a paste inside a multibyte character.
@@ -83,12 +83,12 @@ field.oninput=()=>{
  status.textContent=limitInput()?'63-token limit reached.':''
  resize()
  clearTimeout(timer)
- const id=++revision,text=field.value
+ const id=++revision,text=field.value.trimEnd()
  if(!text.trim() || !inputTokenizer || busy){mark(null);return}
  timer=setTimeout(async()=>{
   try{
    const result=await (await engine).classify(text)
-   if(id===revision)mark(result&&Object.keys(labels).sort((a,b)=>result.probs[b]-result.probs[a])[0])
+   if(id===revision)mark(result?.verdict)
   }catch{if(id===revision)status.textContent='Couldn’t read the sentence. Try scoring it again.'}
  },160)
 }
@@ -146,7 +146,7 @@ submit.onclick=async()=>{
  try{
   if(!inputTokenizer)await ready
   limitInput()
-  const {tokens,verdict}=await engine.score(field.value)
+  const {tokens,verdict}=await engine.score(field.value.trimEnd())
   const game={tokens,verdict,value:finalScore(tokens,verdict)}
   const record=games.length&&games.every(g=>g.value<game.value)
   games.unshift(game)

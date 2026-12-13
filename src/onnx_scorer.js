@@ -84,23 +84,15 @@ export async function initModel({
 
 const VERDICT_LABELS = ['keysmash', 'salad', 'bullshit', 'actual'];
 
+// The first logit is a binary gate. Only the remaining three compete.
 function decodeVerdict(logits) {
-  let maxIdx = 0;
-  let maxVal = logits[0];
-  for (let i = 1; i < logits.length; i++) {
-    if (logits[i] > maxVal) {
-      maxVal = logits[i];
-      maxIdx = i;
-    }
-  }
-  let sum = 0;
-  const probs = new Float32Array(logits.length);
-  for (let i = 0; i < logits.length; i++) {
-    probs[i] = Math.exp(logits[i] - maxVal);
-    sum += probs[i];
-  }
-  for (let i = 0; i < logits.length; i++) probs[i] /= sum;
-  return { verdict: VERDICT_LABELS[maxIdx], confidence: probs[maxIdx], probs };
+  const ks = 1 / (1 + Math.exp(-logits[0]));
+  const best = Math.max(logits[1], logits[2], logits[3]);
+  const rest = Array.from(logits.slice(1), x => Math.exp(x - best));
+  const sum = rest.reduce((a,b) => a+b, 0);
+  const probs = [ks, ...rest.map(x => (1-ks)*x/sum)];
+  const idx = logits[0] > 0 ? 0 : 1 + rest.indexOf(Math.max(...rest));
+  return { verdict: VERDICT_LABELS[idx], confidence: probs[idx], probs };
 }
 
 export async function score(text, opts = {}) {
@@ -124,7 +116,7 @@ export async function score(text, opts = {}) {
   const logprobs = out.token_logprobs.data; // Float32Array [seq_len - 1]
   const expectedIds = out.expected_ids.data; // BigInt64Array [seq_len - 1]
   const circuitLogits = out.circuit_logits.data; // Float32Array [4]
-  const features = out.circuit_acts.data; // Float32Array [12]
+  const features = out.circuit_acts.data; // Float32Array [15]
 
   const tokens = [];
   for (let i = 0; i < logprobs.length; i++) {
@@ -159,7 +151,7 @@ export async function score(text, opts = {}) {
 }
 
 // Opal's lens.js live-typing contract:
-//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [12 floats] }>
+//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [15 floats] }>
 // Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the circuit's 96% training spec.
 export async function classify(text, opts = {}) {
   const { ort, session, tokenizer } = await initModel(opts);
@@ -167,7 +159,7 @@ export async function classify(text, opts = {}) {
   if (encodedIds.length === 0) {
     return {
       probs: { keysmash: 0.25, salad: 0.25, bullshit: 0.25, actual: 0.25 },
-      units: new Array(12).fill(0),
+      units: new Array(15).fill(0),
     };
   }
   const ids = (encodedIds.length === 1 ? [EOS_START_TOKEN_ID, ...encodedIds] : encodedIds).slice(0, 64);
@@ -177,8 +169,9 @@ export async function classify(text, opts = {}) {
     [1, ids.length]
   );
   const out = await session.run({ input_ids: inputTensor });
-  const { probs } = decodeVerdict(out.circuit_logits.data);
+  const { probs, verdict } = decodeVerdict(out.circuit_logits.data);
   return {
+    verdict,
     probs: {
       keysmash: probs[0],
       salad: probs[1],

@@ -19,7 +19,7 @@ async function cachedJSON(url){
 async function fetchModelCached(url){
  const cache=await cachePromise
  const chunk=16*1024*1024, key=i=>url+'?part='+i
- const bytes=new Uint8Array(size)
+ const bytes=new Uint8Array(size+lensExtra).subarray(0,size)
  if(cache){
    downloadMessage('Checking saved model...')
    let offset=0
@@ -30,7 +30,7 @@ async function fetchModelCached(url){
      if(data.length!==Math.min(chunk,size-offset))break
      bytes.set(data,offset)
    }
-   if(offset>=size)return bytes
+   if(offset>=size)return applyLens(bytes)
  }
  const r=await fetch(url)
  if(!r.ok)throw Error('Model download failed')
@@ -53,7 +53,7 @@ async function fetchModelCached(url){
  if(cache)try{
    for(let i=0;i<size;i+=chunk)await cache.put(key(i),new Response(bytes.subarray(i,i+chunk)))
  }catch(e){console.warn('Offline model storage unavailable',e)}
- return bytes
+ return applyLens(bytes)
 }
 async function boot(){
  try{
@@ -112,7 +112,7 @@ const engine={
    const state=await this.classify(text)
    if(!state)throw Error('Model unavailable. Reload to retry.')
    const result=await queue(()=>score(text))
-   const verdict=Object.keys(state.probs).reduce((a,b)=>state.probs[b]>state.probs[a]?b:a)
+   const verdict=state.verdict
    return {...result,verdict}
  }
 }

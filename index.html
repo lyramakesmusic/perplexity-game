@@ -285,23 +285,15 @@ export async function initModel({
 
 const VERDICT_LABELS = ['keysmash', 'salad', 'bullshit', 'actual'];
 
+// The first logit is a binary gate. Only the remaining three compete.
 function decodeVerdict(logits) {
-  let maxIdx = 0;
-  let maxVal = logits[0];
-  for (let i = 1; i < logits.length; i++) {
-    if (logits[i] > maxVal) {
-      maxVal = logits[i];
-      maxIdx = i;
-    }
-  }
-  let sum = 0;
-  const probs = new Float32Array(logits.length);
-  for (let i = 0; i < logits.length; i++) {
-    probs[i] = Math.exp(logits[i] - maxVal);
-    sum += probs[i];
-  }
-  for (let i = 0; i < logits.length; i++) probs[i] /= sum;
-  return { verdict: VERDICT_LABELS[maxIdx], confidence: probs[maxIdx], probs };
+  const ks = 1 / (1 + Math.exp(-logits[0]));
+  const best = Math.max(logits[1], logits[2], logits[3]);
+  const rest = Array.from(logits.slice(1), x => Math.exp(x - best));
+  const sum = rest.reduce((a,b) => a+b, 0);
+  const probs = [ks, ...rest.map(x => (1-ks)*x/sum)];
+  const idx = logits[0] > 0 ? 0 : 1 + rest.indexOf(Math.max(...rest));
+  return { verdict: VERDICT_LABELS[idx], confidence: probs[idx], probs };
 }
 
 export async function score(text, opts = {}) {
@@ -325,7 +317,7 @@ export async function score(text, opts = {}) {
   const logprobs = out.token_logprobs.data; // Float32Array [seq_len - 1]
   const expectedIds = out.expected_ids.data; // BigInt64Array [seq_len - 1]
   const circuitLogits = out.circuit_logits.data; // Float32Array [4]
-  const features = out.circuit_acts.data; // Float32Array [12]
+  const features = out.circuit_acts.data; // Float32Array [15]
 
   const tokens = [];
   for (let i = 0; i < logprobs.length; i++) {
@@ -360,7 +352,7 @@ export async function score(text, opts = {}) {
 }
 
 // Opal's lens.js live-typing contract:
-//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [12 floats] }>
+//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [15 floats] }>
 // Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the circuit's 96% training spec.
 export async function classify(text, opts = {}) {
   const { ort, session, tokenizer } = await initModel(opts);
@@ -368,7 +360,7 @@ export async function classify(text, opts = {}) {
   if (encodedIds.length === 0) {
     return {
       probs: { keysmash: 0.25, salad: 0.25, bullshit: 0.25, actual: 0.25 },
-      units: new Array(12).fill(0),
+      units: new Array(15).fill(0),
     };
   }
   const ids = (encodedIds.length === 1 ? [EOS_START_TOKEN_ID, ...encodedIds] : encodedIds).slice(0, 64);
@@ -378,8 +370,9 @@ export async function classify(text, opts = {}) {
     [1, ids.length]
   );
   const out = await session.run({ input_ids: inputTensor });
-  const { probs } = decodeVerdict(out.circuit_logits.data);
+  const { probs, verdict } = decodeVerdict(out.circuit_logits.data);
   return {
+    verdict,
     probs: {
       keysmash: probs[0],
       salad: probs[1],
@@ -388,6 +381,27 @@ export async function classify(text, opts = {}) {
     },
     units: Array.from(out.circuit_acts.data),
   };
+}
+
+;
+// lens_v2_2stage_15_4class for the pinned Q4 graph (sha256 acf236f7...).
+// Replace the attention taps, small readout weights and shape metadata in RAM.
+// Keep the downloaded model unchanged in Cache Storage.
+const lensEdits=[[24, 40, "4JqAtgIKngUSBXZhbF8yGg=="], [7203473, 7204356, "LxIJbGVuc19sYXN0IghDb25zdGFudCoYCgV2YWx1ZSoMEAdKCP//////////oAEECjkKCG11bF8xNDExCglsZW5zX2xhc3QSDWxlbnNfbGF5ZXJfMjMiBkdhdGhlcioLCgRheGlzGAGgAQIKLxIHbGVuc19pMCIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCDIAAAAAAAAAoAEECjYKDWxlbnNfbGF5ZXJfMjMKB2xlbnNfaTASB2xlbnNfeDAiBkdhdGhlcioLCgRheGlzGAGgAQIKNwoHbXVsXzI2MQoJbGVuc19sYXN0EgxsZW5zX2xheWVyXzMiBkdhdGhlcioLCgRheGlzGAGgAQIKLxIHbGVuc19pMSIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCMQFAAAAAAAAoAEECjUKDGxlbnNfbGF5ZXJfMwoHbGVuc19pMRIHbGVuc194MSIGR2F0aGVyKgsKBGF4aXMYAaABAgo3Cgd2aWV3XzE1CglsZW5zX2xhc3QSDGxlbnNfbGF5ZXJfMSIGR2F0aGVyKgsKBGF4aXMYAaABAgovEgdsZW5zX2kyIghDb25zdGFudCoaCgV2YWx1ZSoOCAEQB0oIUgAAAAAAAACgAQQKNQoMbGVuc19sYXllcl8xCgdsZW5zX2kyEgdsZW5zX3gyIgZHYXRoZXIqCwoEYXhpcxgBoAECCjgKB3ZpZXdfOTMKCWxlbnNfbGFzdBINbGVuc19sYXllcl8xMyIGR2F0aGVyKgsKBGF4aXMYAaABAgovEgdsZW5zX2kzIghDb25zdGFudCoaCgV2YWx1ZSoOCAEQB0oICAIAAAAAAACgAQQKNgoNbGVuc19sYXllcl8xMwoHbGVuc19pMxIHbGVuc194MyIGR2F0aGVyKgsKBGF4aXMYAaABAgo5Cgh2aWV3XzExOQoJbGVuc19sYXN0Eg1sZW5zX2xheWVyXzE3IgZHYXRoZXIqCwoEYXhpcxgBoAECCi8SB2xlbnNfaTQiCENvbnN0YW50KhoKBXZhbHVlKg4IARAHSgg/AwAAAAAAAKABBAo2Cg1sZW5zX2xheWVyXzE3CgdsZW5zX2k0EgdsZW5zX3g0IgZHYXRoZXIqCwoEYXhpcxgBoAECCjgKB3ZpZXdfNzQKCWxlbnNfbGFzdBINbGVuc19sYXllcl8xMCIGR2F0aGVyKgsKBGF4aXMYAaABAgovEgdsZW5zX2k1IghDb25zdGFudCoaCgV2YWx1ZSoOCAEQB0oIYQYAAAAAAACgAQQKNgoNbGVuc19sYXllcl8xMAoHbGVuc19pNRIHbGVuc194NSIGR2F0aGVyKgsKBGF4aXMYAaABAgo5Cgh2aWV3XzExMgoJbGVuc19sYXN0Eg1sZW5zX2xheWVyXzE2IgZHYXRoZXIqCwoEYXhpcxgBoAECCi8SB2xlbnNfaTYiCENvbnN0YW50KhoKBXZhbHVlKg4IARAHSggMAQAAAAAAAKABBAo2Cg1sZW5zX2xheWVyXzE2CgdsZW5zX2k2EgdsZW5zX3g2IgZHYXRoZXIqCwoEYXhpcxgBoAECCjkKCHZpZXdfMTQ1CglsZW5zX2xhc3QSDWxlbnNfbGF5ZXJfMjEiBkdhdGhlcioLCgRheGlzGAGgAQIKLxIHbGVuc19pNyIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCNcEAAAAAAAAoAEECjYKDWxlbnNfbGF5ZXJfMjEKB2xlbnNfaTcSB2xlbnNfeDciBkdhdGhlcioLCgRheGlzGAGgAQIKOQoIdmlld18xMjYKCWxlbnNfbGFzdBINbGVuc19sYXllcl8xOCIGR2F0aGVyKgsKBGF4aXMYAaABAgovEgdsZW5zX2k4IghDb25zdGFudCoaCgV2YWx1ZSoOCAEQB0oIRwAAAAAAAACgAQQKNgoNbGVuc19sYXllcl8xOAoHbGVuc19pOBIHbGVuc194OCIGR2F0aGVyKgsKBGF4aXMYAaABAgovEgdsZW5zX2k5IghDb25zdGFudCoaCgV2YWx1ZSoOCAEQB0oIlQYAAAAAAACgAQQKNgoNbGVuc19sYXllcl8xOAoHbGVuc19pORIHbGVuc194OSIGR2F0aGVyKgsKBGF4aXMYAaABAgowEghsZW5zX2kxMCIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCHgGAAAAAAAAoAEECjgKDWxlbnNfbGF5ZXJfMTAKCGxlbnNfaTEwEghsZW5zX3gxMCIGR2F0aGVyKgsKBGF4aXMYAaABAgowEghsZW5zX2kxMSIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCHQGAAAAAAAAoAEECjgKDWxlbnNfbGF5ZXJfMTAKCGxlbnNfaTExEghsZW5zX3gxMSIGR2F0aGVyKgsKBGF4aXMYAaABAgowEghsZW5zX2kxMiIIQ29uc3RhbnQqGgoFdmFsdWUqDggBEAdKCCEGAAAAAAAAoAEECjgKDWxlbnNfbGF5ZXJfMTAKCGxlbnNfaTEyEghsZW5zX3gxMiIGR2F0aGVyKgsKBGF4aXMYAaABAgo4Cgd2aWV3Xzg2CglsZW5zX2xhc3QSDWxlbnNfbGF5ZXJfMTIiBkdhdGhlcioLCgRheGlzGAGgAQIKMBIIbGVuc19pMTMiCENvbnN0YW50KhoKBXZhbHVlKg4IARAHSggDBgAAAAAAAKABBAo4Cg1sZW5zX2xheWVyXzEyCghsZW5zX2kxMxIIbGVuc194MTMiBkdhdGhlcioLCgRheGlzGAGgAQIKMBIIbGVuc19pMTQiCENvbnN0YW50KhoKBXZhbHVlKg4IARAHSghjBgAAAAAAAKABBAo4Cg1sZW5zX2xheWVyXzEwCghsZW5zX2kxNBIIbGVuc194MTQiBkdhdGhlcioLCgRheGlzGAGgAQIKrwEKB2xlbnNfeDAKB2xlbnNfeDEKB2xlbnNfeDIKB2xlbnNfeDMKB2xlbnNfeDQKB2xlbnNfeDUKB2xlbnNfeDYKB2xlbnNfeDcKB2xlbnNfeDgKB2xlbnNfeDkKCGxlbnNfeDEwCghsZW5zX3gxMQoIbGVuc194MTIKCGxlbnNfeDEzCghsZW5zX3gxNBIMY2lyY3VpdF9hY3RzIgZDb25jYXQqCwoEYXhpcxgBoAECCvIH"], [9232206, 9232462, "hAIIBAgPEAFCCWNpcmN1aXRfV0rwAaqLGMHbEFZBfZQvQAAAAAAAAAAAAAAAAJgyrsCUyD3BVwRLwYLnfj4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALTlq0FVpk5A3mivQbTJ4z9aX0rBd0m2v1E/qUDHq/tB0T+hvr7DE0HtZfO+yv2fQAAAAAAAAAAAAAAAAAqfUcE5mSA/ijobPzj4gL9WvLJA+IsFQKIosD1cRQBB9GAOwTxPAELtSBlAfEXywAAAAAAAAAAAAAAAAG4sBsGrzHbAskK0wbaiRb9YAuJAJJ0pv/H/q8A95x3C7WoTQShAJcJfuPW/S48kQCohCAQQAUIJY2lyY3VpdF9iShBdGmHAX3u6v35TaL+cUhdAKqcBCCAQAQ=="], [649859159, 649859175, "DyI/CjBwa2cudG9yY2guZQ=="]].map(([start,end,data])=>[start,end,Uint8Array.from(atob(data),c=>c.charCodeAt(0))])
+const lensExtra=lensEdits.reduce((n,[start,end,data])=>n+data.length-(end-start),0)
+function applyLens(base){
+ const out=new Uint8Array(base.buffer)
+ let to=out.length,from=base.length
+ for(let i=lensEdits.length-1;i>=0;i--){
+   const [start,end,data]=lensEdits[i]
+   to-=from-end
+   out.copyWithin(to,end,from)
+   to-=data.length
+   out.set(data,to)
+   from=start
+ }
+ if(to!==from)throw Error('Incompatible model layout')
+ return out
 }
 
 ;
@@ -412,7 +426,7 @@ async function cachedJSON(url){
 async function fetchModelCached(url){
  const cache=await cachePromise
  const chunk=16*1024*1024, key=i=>url+'?part='+i
- const bytes=new Uint8Array(size)
+ const bytes=new Uint8Array(size+lensExtra).subarray(0,size)
  if(cache){
    downloadMessage('Checking saved model...')
    let offset=0
@@ -423,7 +437,7 @@ async function fetchModelCached(url){
      if(data.length!==Math.min(chunk,size-offset))break
      bytes.set(data,offset)
    }
-   if(offset>=size)return bytes
+   if(offset>=size)return applyLens(bytes)
  }
  const r=await fetch(url)
  if(!r.ok)throw Error('Model download failed')
@@ -446,7 +460,7 @@ async function fetchModelCached(url){
  if(cache)try{
    for(let i=0;i<size;i+=chunk)await cache.put(key(i),new Response(bytes.subarray(i,i+chunk)))
  }catch(e){console.warn('Offline model storage unavailable',e)}
- return bytes
+ return applyLens(bytes)
 }
 async function boot(){
  try{
@@ -505,7 +519,7 @@ const engine={
    const state=await this.classify(text)
    if(!state)throw Error('Model unavailable. Reload to retry.')
    const result=await queue(()=>score(text))
-   const verdict=Object.keys(state.probs).reduce((a,b)=>state.probs[b]>state.probs[a]?b:a)
+   const verdict=state.verdict
    return {...result,verdict}
  }
 }
@@ -562,7 +576,7 @@ let games=[]
 try{games=JSON.parse(localStorage.getItem(storage)||'[]').map(g=>({...g,value:finalScore(g.tokens,g.verdict)}))}catch{}
 function limitInput(){
  if(!inputTokenizer)return false
- const ids=inputTokenizer.encode(field.value,{add_special_tokens:false})
+ const ids=inputTokenizer.encode(field.value.trimEnd(),{add_special_tokens:false})
  if(ids.length<=63)return false
  const pos=field.selectionStart
  // Never end a paste inside a multibyte character.
@@ -596,12 +610,12 @@ field.oninput=()=>{
  status.textContent=limitInput()?'63-token limit reached.':''
  resize()
  clearTimeout(timer)
- const id=++revision,text=field.value
+ const id=++revision,text=field.value.trimEnd()
  if(!text.trim() || !inputTokenizer || busy){mark(null);return}
  timer=setTimeout(async()=>{
   try{
    const result=await (await engine).classify(text)
-   if(id===revision)mark(result&&Object.keys(labels).sort((a,b)=>result.probs[b]-result.probs[a])[0])
+   if(id===revision)mark(result?.verdict)
   }catch{if(id===revision)status.textContent='Couldn’t read the sentence. Try scoring it again.'}
  },160)
 }
@@ -659,7 +673,7 @@ submit.onclick=async()=>{
  try{
   if(!inputTokenizer)await ready
   limitInput()
-  const {tokens,verdict}=await engine.score(field.value)
+  const {tokens,verdict}=await engine.score(field.value.trimEnd())
   const game={tokens,verdict,value:finalScore(tokens,verdict)}
   const record=games.length&&games.every(g=>g.value<game.value)
   games.unshift(game)
