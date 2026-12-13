@@ -158,7 +158,7 @@ submit.onclick=async()=>{
   games=games.slice(0,30)
   try{localStorage.setItem(storage,JSON.stringify(games))}catch{}
   display(game,record)
- }catch(err){console.error(err);status.textContent=err.message || 'Scoring failed. Try again.'}
+ }catch(err){console.error(err);status.textContent='Scoring failed. Try reloading in CPU mode.';const a=document.createElement('a');a.href='?safe';a.textContent=' Open CPU mode';status.append(a)}
  finally{busy=field.readOnly=$('#history').disabled=false}
 }
 field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit.click()}}

@@ -4,7 +4,7 @@
 //     tokens: [{ text, bits, expected }],
 //     verdict: 'keysmash' | 'salad' | 'bullshit' | 'actual',
 //     features: Float32Array,
-//     timings: { tokenizeMs, inferMs, provider }
+//     timings: { tokenizeMs, inferMs, provider:activeProvider }
 //   }>
 
 const EOS_START_TOKEN_ID = 248044; // <|endoftext|>
@@ -15,9 +15,17 @@ let sessionPromise = null;
 let tokenizerPromise = null;
 let activeProvider = 'unknown';
 
-async function loadOrt() {
+// The Q4 embedding gather uses half precision even if session creation succeeds.
+async function supportsGraphGPU() {
+  try {
+    const adapter = await navigator.gpu?.requestAdapter();
+    return adapter?.features.has('shader-f16') === true;
+  } catch { return false; }
+}
+
+async function loadOrt(cpuOnly) {
   if (!ortPromise) {
-    ortPromise = useCPU ? import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs') : import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
+    ortPromise = cpuOnly ? import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs') : import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
   }
   return ortPromise;
 }
@@ -52,24 +60,23 @@ export async function initModel({
   if (sessionPromise) return sessionPromise;
   sessionPromise = (async () => {
     onStatus('loading runtime + tokenizer');
-    const [ort, tokenizer] = await Promise.all([loadOrt(), loadTokenizer(tokenizerBaseUrl)]);
+    const gpu = forceProvider !== 'wasm' && preferWebGPU && await supportsGraphGPU();
+    const [ort, tokenizer] = await Promise.all([loadOrt(!gpu), loadTokenizer(tokenizerBaseUrl)]);
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 4, 4) : 1;
 
     onStatus('fetching Q4 model (~624 MB, cached after first load)');
-    const modelBytes = await fetchModelCached(modelUrl);
-
-    const providers = forceProvider
-      ? [forceProvider]
-      : (preferWebGPU && navigator.gpu ? ['webgpu', 'wasm'] : ['wasm']);
+    let modelBytes = await fetchModelCached(modelUrl);
+    const providers = gpu ? ['webgpu', 'wasm'] : ['wasm'];
+    const create = (bytes,ep) => ort.InferenceSession.create(bytes, {
+      executionProviders: [ep],
+      graphOptimizationLevel: ep === 'wasm' ? 'disabled' : 'all',
+      ...(ep === 'wasm' ? {enableCpuMemArena:false, enableMemPattern:false} : {}),
+    });
     let session = null;
     for (const ep of providers) {
       try {
         onStatus(`compiling session (${ep})`);
-        session = await ort.InferenceSession.create(modelBytes, {
-          executionProviders: [ep],
-          graphOptimizationLevel: useCPU ? 'disabled' : 'all',
-          ...(useCPU ? {enableCpuMemArena:false, enableMemPattern:false} : {}),
-        });
+        session = await create(modelBytes, ep);
         activeProvider = ep;
         break;
       } catch (err) {
@@ -78,7 +85,26 @@ export async function initModel({
     }
     if (!session) throw new Error('No ONNX Runtime Web execution provider succeeded');
     onStatus(`ready (${activeProvider})`);
-    return { ort, session, tokenizer, provider: activeProvider };
+    modelBytes = null;
+    // Inference is serialized by the game queue. Retry the same input on CPU
+    // if a driver rejects a shader at first dispatch, then stay there.
+    async function run(feeds) {
+      try { return await session.run(feeds); }
+      catch (error) {
+        if (activeProvider !== 'webgpu') throw error;
+        console.warn('WebGPU inference failed. Switching to CPU.', error);
+        activeProvider = 'wasm';
+        loading.hidden = false;
+        downloadMessage('Switching to CPU...');
+        try {
+          await session.release().catch(()=>{});
+          session = await create(await fetchModelCached(modelUrl), 'wasm');
+          return await session.run(feeds);
+        } finally { loading.hidden = true; }
+      }
+    }
+    return { ort, run, tokenizer };
+
   })();
   return sessionPromise;
 }
@@ -97,7 +123,7 @@ function decodeVerdict(logits) {
 }
 
 export async function score(text, opts = {}) {
-  const { ort, session, tokenizer, provider } = await initModel(opts);
+  const { ort, run, tokenizer } = await initModel(opts);
 
   const tTok0 = performance.now();
   const encodedIds = tokenizer.encode(text, { add_special_tokens: false });
@@ -111,7 +137,7 @@ export async function score(text, opts = {}) {
   );
 
   const tInf0 = performance.now();
-  const out = await session.run({ input_ids: inputTensor });
+  const out = await run({ input_ids: inputTensor });
   const inferMs = performance.now() - tInf0;
 
   const logprobs = out.token_logprobs.data; // Float32Array [seq_len - 1]
@@ -147,7 +173,7 @@ export async function score(text, opts = {}) {
     probs: probsObj,
     units: Array.from(features),
     features,
-    timings: { tokenizeMs, inferMs, provider },
+    timings: { tokenizeMs, inferMs, provider:activeProvider },
   };
 }
 
@@ -155,7 +181,7 @@ export async function score(text, opts = {}) {
 //   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [15 floats] }>
 // Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the circuit's 96% training spec.
 export async function classify(text, opts = {}) {
-  const { ort, session, tokenizer } = await initModel(opts);
+  const { ort, run, tokenizer } = await initModel(opts);
   const encodedIds = tokenizer.encode(text, { add_special_tokens: false });
   if (encodedIds.length === 0) {
     return {
@@ -169,7 +195,7 @@ export async function classify(text, opts = {}) {
     BigInt64Array.from(ids, id => BigInt(id)),
     [1, ids.length]
   );
-  const out = await session.run({ input_ids: inputTensor });
+  const out = await run({ input_ids: inputTensor });
   const { probs, verdict } = decodeVerdict(out.circuit_logits.data);
   return {
     verdict,
