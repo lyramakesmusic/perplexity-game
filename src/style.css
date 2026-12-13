@@ -124,3 +124,13 @@ progress::-moz-progress-bar{background:var(--gold)}
 #content #save #copyText{color:var(--ink);background:none;text-decoration:underline}
 #feedback{font-size:15px;margin-top:10px}
 @media(max-width:480px){dialog:has(#art){padding:18px}}
+#categories span{white-space:nowrap}
+#categories strong{font-weight:700;color:var(--violet)}
+#categories .active strong{color:var(--ink)}
+@media(max-width:840px){
+ #categories{display:grid;grid-template-columns:1fr 1fr;justify-items:start}
+}
+@media(max-width:480px){
+ #categories{grid-template-columns:1fr auto;font-size:clamp(11.5px,3.55vw,15px)}
+ #categories span{padding:.4em .45em;gap:.28em}
+}

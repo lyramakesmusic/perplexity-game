@@ -38,7 +38,7 @@ function renderCard(game,hide=false){
  c.beginPath();c.roundRect(0,0,1080,680,48);c.clip();grid()
  icon('#imp',46,32,.72)
  text('Perplexed',162,105,64,700,ink)
- const label=labels[game.verdict]
+ const label=verdictLabel(game.verdict)
  c.save();c.translate(1030,58);c.rotate(-.055)
  c.font='600 34px P'
  const width=c.measureText(label).width+112
@@ -172,7 +172,7 @@ share.onclick=async()=>{
    }catch(e){if(e.name!=='AbortError')$('#feedback').textContent='Try Save PNG instead.'}
  }
  $('#copyText').onclick=async()=>{
-   const value='Perplexed · '+fmt(game.value)+' · '+labels[game.verdict]+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
+   const value='Perplexed · '+fmt(game.value)+' · '+verdictLabel(game.verdict)+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
    try{await navigator.clipboard.writeText(value);$('#feedback').textContent='Text copied!'}catch{window.prompt('Copy your result',value)}
  }
 }

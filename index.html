@@ -142,6 +142,16 @@ progress::-moz-progress-bar{background:var(--gold)}
 #content #save #copyText{color:var(--ink);background:none;text-decoration:underline}
 #feedback{font-size:15px;margin-top:10px}
 @media(max-width:480px){dialog:has(#art){padding:18px}}
+#categories span{white-space:nowrap}
+#categories strong{font-weight:700;color:var(--violet)}
+#categories .active strong{color:var(--ink)}
+@media(max-width:840px){
+ #categories{display:grid;grid-template-columns:1fr 1fr;justify-items:start}
+}
+@media(max-width:480px){
+ #categories{grid-template-columns:1fr auto;font-size:clamp(11.5px,3.55vw,15px)}
+ #categories span{padding:.4em .45em;gap:.28em}
+}
 </style>
 </head>
 <body>
@@ -552,12 +562,14 @@ const engine={
 const $=s=>document.querySelector(s)
 const field=$('textarea'), status=$('.verdict'), submit=$('#submit'), share=$('#share'), dialog=$('dialog')
 const labels={keysmash:'Keysmash',salad:'Word salad',bullshit:'Bullshit',actual:'Actual sentence'}
+const bonus=key=>MULTIPLIER[key]>1?'\u00d7'+MULTIPLIER[key]:''
+const verdictLabel=key=>[labels[key],bonus(key)].filter(Boolean).join(' ')
 const faces=[
 'M6 7l4 4m0-4-4 4m8-4 4 4m0-4-4 4M6 16l3-2 3 2 3-2 3 2',
 'M6 9q2-5 4 0m4 0h4M7 15q2-3 5 0t5 0',
 'M6 9h4m4 0h4M9 16l7-2',
 'M8 8v2m8-2v2M7 14q5 7 10 0']
-$('#categories').innerHTML=Object.entries(labels).map(([key,label],i)=>`<span data-key="${key}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.7"/><path d="${faces[i]}"/></svg>${label}</span>`).join('')
+$('#categories').innerHTML=Object.entries(labels).map(([key,label],i)=>`<span data-key="${key}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.7"/><path d="${faces[i]}"/></svg>${label}${bonus(key)?`<strong>${bonus(key)}</strong>`:''}</span>`).join('')
 const tray=$('#categories'), sticker=document.createElement('i')
 sticker.id='sticker'
 sticker.hidden=true
@@ -778,7 +790,7 @@ function renderCard(game,hide=false){
  c.beginPath();c.roundRect(0,0,1080,680,48);c.clip();grid()
  icon('#imp',46,32,.72)
  text('Perplexed',162,105,64,700,ink)
- const label=labels[game.verdict]
+ const label=verdictLabel(game.verdict)
  c.save();c.translate(1030,58);c.rotate(-.055)
  c.font='600 34px P'
  const width=c.measureText(label).width+112
@@ -912,7 +924,7 @@ share.onclick=async()=>{
    }catch(e){if(e.name!=='AbortError')$('#feedback').textContent='Try Save PNG instead.'}
  }
  $('#copyText').onclick=async()=>{
-   const value='Perplexed · '+fmt(game.value)+' · '+labels[game.verdict]+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
+   const value='Perplexed · '+fmt(game.value)+' · '+verdictLabel(game.verdict)+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
    try{await navigator.clipboard.writeText(value);$('#feedback').textContent='Text copied!'}catch{window.prompt('Copy your result',value)}
  }
 }

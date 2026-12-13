@@ -1,12 +1,14 @@
 const $=s=>document.querySelector(s)
 const field=$('textarea'), status=$('.verdict'), submit=$('#submit'), share=$('#share'), dialog=$('dialog')
 const labels={keysmash:'Keysmash',salad:'Word salad',bullshit:'Bullshit',actual:'Actual sentence'}
+const bonus=key=>MULTIPLIER[key]>1?'\u00d7'+MULTIPLIER[key]:''
+const verdictLabel=key=>[labels[key],bonus(key)].filter(Boolean).join(' ')
 const faces=[
 'M6 7l4 4m0-4-4 4m8-4 4 4m0-4-4 4M6 16l3-2 3 2 3-2 3 2',
 'M6 9q2-5 4 0m4 0h4M7 15q2-3 5 0t5 0',
 'M6 9h4m4 0h4M9 16l7-2',
 'M8 8v2m8-2v2M7 14q5 7 10 0']
-$('#categories').innerHTML=Object.entries(labels).map(([key,label],i)=>`<span data-key="${key}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.7"/><path d="${faces[i]}"/></svg>${label}</span>`).join('')
+$('#categories').innerHTML=Object.entries(labels).map(([key,label],i)=>`<span data-key="${key}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.7"/><path d="${faces[i]}"/></svg>${label}${bonus(key)?`<strong>${bonus(key)}</strong>`:''}</span>`).join('')
 const tray=$('#categories'), sticker=document.createElement('i')
 sticker.id='sticker'
 sticker.hidden=true
