@@ -5,7 +5,10 @@ const caption=document.querySelector('#loading span')
 const retry=document.querySelector('#retry')
 const loading=document.querySelector('#loading')
 const downloadMessage=msg=>{caption.textContent=msg}
-const cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)
+const safeStart=new URLSearchParams(location.search).has('safe')
+const android=/Android/i.test(navigator.userAgent)
+const useCPU=safeStart || (android && !new URLSearchParams(location.search).has('gpu'))
+let cachePromise
 async function cachedJSON(url){
  const cache=await cachePromise
  const hit=await cache?.match(url)
@@ -57,7 +60,10 @@ async function fetchModelCached(url){
 }
 async function boot(){
  try{
-   if(location.protocol!=='file:' && 'serviceWorker' in navigator){
+   try{cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)}catch{}
+   downloadMessage('Loading tokenizer...')
+   bar.hidden=false
+   if(!safeStart && location.protocol!=='file:' && 'serviceWorker' in navigator){
      try{
        await navigator.serviceWorker.register('./sw.js')
        await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(resolve,1800))])
@@ -70,8 +76,8 @@ async function boot(){
      inputTokenizer=tok
      if(field.value && !composing)field.dispatchEvent(new Event('input'))
    })
-   const m=await initModel({modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
-     if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage('Starting model…')}
+   const m=await initModel({forceProvider:useCPU?'wasm':null,modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
+     if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage(useCPU?'Starting model on CPU...':'Starting model…')}
    }})
    loading.hidden=true
    return m
@@ -85,7 +91,23 @@ async function boot(){
 }
 retry.onclick=()=>location.reload()
 let inputTokenizer,composing=false
-const ready=boot()
+let ready
+const startButton=document.querySelector('#startModel')
+function startGame(){
+ if(!ready){
+   startButton.hidden=true
+   document.querySelector('#submit').hidden=false
+   ready=boot()
+ }
+ return ready
+}
+if(android || safeStart){
+ bar.hidden=true
+ startButton.hidden=false
+ document.querySelector('#submit').hidden=true
+ downloadMessage('First play downloads 620 MiB. Scoring runs on this device.')
+ startButton.onclick=startGame
+}else startGame()
 let latest,serial=Promise.resolve(),generation=0
 function queue(fn){
  const task=serial.then(fn)

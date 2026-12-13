@@ -113,7 +113,9 @@ function render(game,record){
  status.textContent=''
  document.body.classList.toggle('result',!!game)
  for(const s of ['#heat','#legend','#share','#again','#tally'])$(s).hidden=!game
- field.hidden=submit.hidden=!!game
+ field.hidden=!!game
+ submit.hidden=!!game||!ready
+ startButton.hidden=!!game||!!ready
  mark(game?.verdict)
  if(!game){
   field.value=''
@@ -138,6 +140,7 @@ function render(game,record){
 }
 submit.onclick=async()=>{
  if(busy)return
+ if(!ready){startGame();if(!field.value.trim())return}
  if(!field.value.trim()){field.focus();status.textContent='Give me a sentence first.';return}
  busy=field.readOnly=$('#history').disabled=true
  clearTimeout(timer)

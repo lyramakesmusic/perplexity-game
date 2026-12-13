@@ -181,6 +181,7 @@ progress::-moz-progress-bar{background:var(--gold)}
 </article>
 <div id="loading" role="status"><span>Loading browser runtime&hellip;</span><progress max="100" aria-label="Model download"></progress><button id="retry" hidden>Retry</button></div>
 <div class="actions">
+<button class="primary" id="startModel" hidden>Load model</button>
 <button class="primary" id="submit">Score it <svg viewBox="0 0 28 22"><path d="M2 11h23m-9-9 9 9-9 9"/></svg></button>
 <button id="share" hidden><svg viewBox="0 0 24 24"><path d="M5 5h11v14H5zM9 2h10v13" transform="translate(0 1)"/></svg>Share score</button>
 <button id="again" hidden class="primary">Play again <svg viewBox="0 0 24 24"><path d="M3 10a9.3 9.3 0 1 1 1 7M3 4v6h6"/></svg></button>
@@ -218,7 +219,7 @@ let activeProvider = 'unknown';
 
 async function loadOrt() {
   if (!ortPromise) {
-    ortPromise = import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
+    ortPromise = useCPU ? import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs') : import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
   }
   return ortPromise;
 }
@@ -268,7 +269,8 @@ export async function initModel({
         onStatus(`compiling session (${ep})`);
         session = await ort.InferenceSession.create(modelBytes, {
           executionProviders: [ep],
-          graphOptimizationLevel: 'all',
+          graphOptimizationLevel: useCPU ? 'disabled' : 'all',
+          ...(useCPU ? {enableCpuMemArena:false, enableMemPattern:false} : {}),
         });
         activeProvider = ep;
         break;
@@ -412,7 +414,10 @@ const caption=document.querySelector('#loading span')
 const retry=document.querySelector('#retry')
 const loading=document.querySelector('#loading')
 const downloadMessage=msg=>{caption.textContent=msg}
-const cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)
+const safeStart=new URLSearchParams(location.search).has('safe')
+const android=/Android/i.test(navigator.userAgent)
+const useCPU=safeStart || (android && !new URLSearchParams(location.search).has('gpu'))
+let cachePromise
 async function cachedJSON(url){
  const cache=await cachePromise
  const hit=await cache?.match(url)
@@ -464,7 +469,10 @@ async function fetchModelCached(url){
 }
 async function boot(){
  try{
-   if(location.protocol!=='file:' && 'serviceWorker' in navigator){
+   try{cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)}catch{}
+   downloadMessage('Loading tokenizer...')
+   bar.hidden=false
+   if(!safeStart && location.protocol!=='file:' && 'serviceWorker' in navigator){
      try{
        await navigator.serviceWorker.register('./sw.js')
        await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(resolve,1800))])
@@ -477,8 +485,8 @@ async function boot(){
      inputTokenizer=tok
      if(field.value && !composing)field.dispatchEvent(new Event('input'))
    })
-   const m=await initModel({modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
-     if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage('Starting model…')}
+   const m=await initModel({forceProvider:useCPU?'wasm':null,modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
+     if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage(useCPU?'Starting model on CPU...':'Starting model…')}
    }})
    loading.hidden=true
    return m
@@ -492,7 +500,23 @@ async function boot(){
 }
 retry.onclick=()=>location.reload()
 let inputTokenizer,composing=false
-const ready=boot()
+let ready
+const startButton=document.querySelector('#startModel')
+function startGame(){
+ if(!ready){
+   startButton.hidden=true
+   document.querySelector('#submit').hidden=false
+   ready=boot()
+ }
+ return ready
+}
+if(android || safeStart){
+ bar.hidden=true
+ startButton.hidden=false
+ document.querySelector('#submit').hidden=true
+ downloadMessage('First play downloads 620 MiB. Scoring runs on this device.')
+ startButton.onclick=startGame
+}else startGame()
 let latest,serial=Promise.resolve(),generation=0
 function queue(fn){
  const task=serial.then(fn)
@@ -640,7 +664,9 @@ function render(game,record){
  status.textContent=''
  document.body.classList.toggle('result',!!game)
  for(const s of ['#heat','#legend','#share','#again','#tally'])$(s).hidden=!game
- field.hidden=submit.hidden=!!game
+ field.hidden=!!game
+ submit.hidden=!!game||!ready
+ startButton.hidden=!!game||!!ready
  mark(game?.verdict)
  if(!game){
   field.value=''
@@ -665,6 +691,7 @@ function render(game,record){
 }
 submit.onclick=async()=>{
  if(busy)return
+ if(!ready){startGame();if(!field.value.trim())return}
  if(!field.value.trim()){field.focus();status.textContent='Give me a sentence first.';return}
  busy=field.readOnly=$('#history').disabled=true
  clearTimeout(timer)

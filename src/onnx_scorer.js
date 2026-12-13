@@ -17,7 +17,7 @@ let activeProvider = 'unknown';
 
 async function loadOrt() {
   if (!ortPromise) {
-    ortPromise = import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
+    ortPromise = useCPU ? import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs') : import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs');
   }
   return ortPromise;
 }
@@ -67,7 +67,8 @@ export async function initModel({
         onStatus(`compiling session (${ep})`);
         session = await ort.InferenceSession.create(modelBytes, {
           executionProviders: [ep],
-          graphOptimizationLevel: 'all',
+          graphOptimizationLevel: useCPU ? 'disabled' : 'all',
+          ...(useCPU ? {enableCpuMemArena:false, enableMemPattern:false} : {}),
         });
         activeProvider = ep;
         break;
