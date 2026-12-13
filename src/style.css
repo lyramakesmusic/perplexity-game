@@ -116,3 +116,11 @@ progress::-webkit-progress-bar{background:var(--paper)}
 progress::-webkit-progress-value{background:var(--gold)}
 progress::-moz-progress-bar{background:var(--gold)}
 #retry{margin-left:8px;text-decoration:underline}
+#art canvas{width:100%;display:block;margin-bottom:16px}
+#content label{display:flex;align-items:center;gap:6px;font-size:16px;cursor:pointer}
+#content input{accent-color:var(--violet);width:18px;height:18px}
+#save{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+#content #save button{border:none;background:var(--ink);color:var(--paper);font-size:15px;padding:12px;justify-content:center;border-radius:25px;flex:1 0 auto;width:auto}
+#content #save #copyText{color:var(--ink);background:none;text-decoration:underline}
+#feedback{font-size:15px;margin-top:10px}
+@media(max-width:480px){dialog:has(#art){padding:18px}}

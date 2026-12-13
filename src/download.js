@@ -18,16 +18,22 @@ async function cachedJSON(url){
 }
 async function fetchModelCached(url){
  const cache=await cachePromise
- const hit=await cache?.match(url)
- if(hit){
-   downloadMessage('Opening saved model…')
-   const data=await hit.arrayBuffer()
-   if(data.byteLength===size)return new Uint8Array(data)
-   await cache.delete(url)
+ const chunk=16*1024*1024, key=i=>url+'?part='+i
+ const bytes=new Uint8Array(size)
+ if(cache){
+   downloadMessage('Checking saved model...')
+   let offset=0
+   for(; offset<size; offset+=chunk){
+     const hit=await cache.match(key(offset))
+     if(!hit)break
+     const data=new Uint8Array(await hit.arrayBuffer())
+     if(data.length!==Math.min(chunk,size-offset))break
+     bytes.set(data,offset)
+   }
+   if(offset>=size)return bytes
  }
  const r=await fetch(url)
  if(!r.ok)throw Error('Model download failed')
- const bytes=new Uint8Array(size)
  const reader=r.body.getReader()
  let used=0,prev=-1
  for(;;){
@@ -44,7 +50,9 @@ async function fetchModelCached(url){
  }
  if(used!==size)throw Error('Incomplete model')
  downloadMessage('Saving model…')
- if(cache)await cache.put(url,new Response(bytes)).catch(()=>{})
+ if(cache)try{
+   for(let i=0;i<size;i+=chunk)await cache.put(key(i),new Response(bytes.subarray(i,i+chunk)))
+ }catch(e){console.warn('Offline model storage unavailable',e)}
  return bytes
 }
 async function boot(){
@@ -52,12 +60,16 @@ async function boot(){
    if(location.protocol!=='file:' && 'serviceWorker' in navigator){
      try{
        await navigator.serviceWorker.register('./sw.js')
-       await navigator.serviceWorker.ready
+       await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(resolve,1800))])
        if(!navigator.serviceWorker.controller)await Promise.race([
          new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true})),
          new Promise(resolve=>setTimeout(resolve,1500))])
      }catch{}
    }
+   await loadTokenizer(assets).then(tok=>{
+     inputTokenizer=tok
+     if(field.value && !composing)field.dispatchEvent(new Event('input'))
+   })
    const m=await initModel({modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
      if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage('Starting model…')}
    }})
@@ -72,6 +84,7 @@ async function boot(){
  }
 }
 retry.onclick=()=>location.reload()
+let inputTokenizer,composing=false
 const ready=boot()
 let latest,serial=Promise.resolve(),generation=0
 function queue(fn){

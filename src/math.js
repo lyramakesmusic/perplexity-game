@@ -1,9 +1,8 @@
-export const MULTIPLIER = { keysmash: 0, salad: 0.5, bullshit: 1, actual: 1.5 };
+export const MULTIPLIER = { keysmash: 1, salad: 1, bullshit: 1.2, actual: 1.5 };
 
-// Applied in log space (astra): ×0.5 is sqrt(ppl), ×1.5 is ppl^1.5. Keysmash is a flat zero.
+// Bonuses multiply average bits before conversion to perplexity.
 export function finalScore(tokens, verdict) {
   const ppl = perplexity(tokens);
-  if (verdict === 'keysmash') return 0;
   return Math.pow(ppl, MULTIPLIER[verdict] ?? 1);
 }
 

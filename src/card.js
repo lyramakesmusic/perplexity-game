@@ -1,0 +1,147 @@
+const ink='#201b27', violet='#6336d4', cream='#fffdf3', gold='#ffdc50'
+function graphic(w,h){
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ const c=canvas.getContext('2d')
+ function box(x,y,w,h,r,color,border=0){
+   c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill()
+   if(border){c.strokeStyle=ink;c.lineWidth=border;c.stroke()}
+ }
+ function text(s,x,y,size,weight,color,align='left',limit=1100){
+   c.fillStyle=color;c.font=weight+' '+size+'px P, sans-serif'
+   c.textAlign=align;c.fillText(s,x,y,limit)
+ }
+ function icon(id,x,y,k,flip=1){
+   c.save();c.translate(x,y);c.scale(k*flip,k);c.fillStyle=ink
+   c.fill(new Path2D($(id+' path').getAttribute('d')))
+   if(id==='#imp'){
+     c.translate(70,60);c.rotate(-Math.PI/15);c.translate(-70,-60)
+     for(const a of [52,89]){
+       c.fillStyle=cream;c.beginPath();c.ellipse(a,57,16,23,0,0,7);c.fill()
+       c.fillStyle=ink;c.beginPath();c.ellipse(a+5,63,8,12,0,0,7);c.fill()
+     }
+     c.lineWidth=4;c.strokeStyle=cream;c.lineCap='round';c.stroke(new Path2D('M63 92q9-11 17-1'))
+   }
+   c.restore()
+ }
+ function grid(){
+   box(0,0,w,h,0,'#ded6fc')
+   for(let x=10;x<w;x+=24)for(let y=10;y<h;y+=24)box(x,y,3,3,1,'#bcafe2')
+ }
+ return {c,canvas,box,text,icon,grid}
+}
+async function artFonts(){
+ await Promise.all([400,500,600,700].map(v=>document.fonts.load(v+' 48px P')))
+}
+function renderCard(game,hide=false){
+ const {canvas,c,box,text,icon,grid}=graphic(1080,680)
+ c.beginPath();c.roundRect(0,0,1080,680,48);c.clip();grid()
+ icon('#imp',46,32,.72)
+ text('Perplexed',162,105,64,700,ink)
+ const label=labels[game.verdict]
+ c.save();c.translate(1030,58);c.rotate(-.055)
+ c.font='600 34px P'
+ const width=c.measureText(label).width+112
+ box(-width,-28,width,78,39,gold,4)
+ text(label,-width+76,22,34,600,ink)
+ c.translate(-width+16,-13);c.scale(2,2)
+ c.strokeStyle=ink;c.lineWidth=1.7;c.lineCap='round'
+ c.beginPath();c.arc(12,12,10.6,0,7);c.stroke()
+ c.stroke(new Path2D(faces[Object.keys(labels).indexOf(game.verdict)]))
+ c.restore()
+ const number=fmt(game.value)
+ c.font='700 245px P'
+ const scale=Math.min(1,838/c.measureText(number).width)
+ const half=scale*c.measureText(number).width/2
+ text(number,540,268+83*scale,245*scale,700,violet,'center')
+ icon('#rays',540-half-22,220,1.13,-1);icon('#rays',540+half+22,220,1.13)
+ box(47,421,994,178,19,ink)
+ box(42,414,994,178,19,cream,4)
+ const colors=['#244fba','#4a43bc','#713ac2','#8c35b7','#ae2c91','#d72056','#d8322a','#df4800']
+ const chunks=game.tokens.map(t=>({s:t.text.replace(/\s/g,' '),color:colors[Math.min(7,Math.max(0,Math.floor(t.bits/2)))]}))
+ if(hide){
+   const step=Math.min(110,916/chunks.length)
+   chunks.forEach((t,i)=>box(540-step*chunks.length/2+i*step,475,step*.86,56,5,t.color))
+ }else{
+   let lines,font
+   for(font=60;font>=20;font-=2){
+     c.font='600 '+font+'px P, sans-serif'
+     lines=[[]];let used=0
+     for(const t of chunks){
+       const len=c.measureText(t.s).width
+       if(used && used+len>928){lines.push([]);used=0}
+       lines.at(-1).push({...t,len});used+=len
+     }
+     if(lines.length*font*1.16<=146)break
+   }
+   const gap=Math.min(146/lines.length,font*1.16)
+   lines.forEach((line,i)=>{
+     const length=line.reduce((s,t)=>s+t.len,0)
+     c.save();c.translate(540,503+(i-(lines.length-1)/2)*gap+gap*.26)
+     c.scale(Math.min(1,928/length),Math.min(1,gap/font))
+     let x=-length/2
+     for(const t of line){text(t.s,x,0,font,600,t.color);x+=t.len}
+     c.restore()
+   })
+ }
+ text('lyramakesmusic.github.io/perplexity-game',540,650,27,500,ink,'center')
+ box(3,3,1074,674,46,'transparent',6)
+ return canvas
+}
+function previewArt(){
+ const {c,canvas,box,text,icon,grid}=graphic(1200,630)
+ grid()
+ c.save();c.translate(600,326);c.rotate(-.035)
+ box(-514,-207,1048,460,26,ink)
+ box(-524,-218,1048,460,26,cream,5)
+ for(let y=99;y<220;y+=62)box(-475,y,950,2,0,'#dfdcec')
+ icon('#imp',-469,-103,1.59)
+ text('Perplexed',-221,54,151,700,ink,'left',628)
+ icon('#rays',414,-40,1.13)
+ text('Can you surprise a language model?',0,146,46,600,violet,'center')
+ c.translate(287,-262);c.rotate(.17)
+ box(0,0,220,78,0,'#ffdc50ec')
+ c.strokeStyle='#edbc42';c.lineWidth=2
+ for(let x=3;x<190;x+=18){c.beginPath();c.moveTo(x,78);c.lineTo(x+30,0);c.stroke()}
+ c.restore()
+ return canvas
+}
+const png=canvas=>new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+share.onclick=async()=>{
+ const game=current
+ if(!game)return
+ const content=show('Share score')
+ content.innerHTML='<div id="art"></div><label><input type="checkbox"> Hide sentence</label><div id="save"><button id="send">Share image</button><button id="savePNG">Save PNG</button><button id="copyText">Copy text</button></div><div id="feedback" role="status"></div>'
+ await artFonts()
+ if(!dialog.open || !$('#art'))return
+ const check=$('#content input')
+ let file
+ async function redraw(){
+   $('#send').disabled=$('#savePNG').disabled=true
+   const card=renderCard(game,check.checked)
+   $('#art').replaceChildren(card)
+   const blob=await png(card)
+   if(!card.isConnected)return
+   $("#send").disabled=$("#savePNG").disabled=false
+   file=new File([blob],'perplexed-'+Math.round(game.value)+'.png',{type:'image/png'})
+   $('#send').textContent=navigator.canShare?.({files:[file]})?'Share image':'Copy image'
+   $('#send').hidden=!navigator.canShare?.({files:[file]}) && !navigator.clipboard?.write
+ }
+ check.onchange=redraw
+ await redraw()
+ if(!dialog.open || !$('#savePNG'))return
+ $('#savePNG').onclick=()=>{
+   const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(file);a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ $('#send').onclick=async()=>{
+   try{
+     if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]})
+     else{await navigator.clipboard.write([new ClipboardItem({'image/png':file})]);$('#feedback').textContent='Image copied!'}
+   }catch(e){if(e.name!=='AbortError')$('#feedback').textContent='Try Save PNG instead.'}
+ }
+ $('#copyText').onclick=async()=>{
+   const value='Perplexed · '+fmt(game.value)+' · '+labels[game.verdict]+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
+   try{await navigator.clipboard.writeText(value);$('#feedback').textContent='Text copied!'}catch{window.prompt('Copy your result',value)}
+ }
+}

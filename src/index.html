@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Perplexed — Surprise a language model</title>
+<meta name="description" content="Write the most surprising sentence you can. Play against a language model in your browser.">
+<meta property="og:title" content="Perplexed">
+<meta property="og:description" content="Can you surprise a language model?">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lyramakesmusic.github.io/perplexity-game/">
+<meta property="og:image" content="https://lyramakesmusic.github.io/perplexity-game/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Perplexed mascot on a taped index card. Can you surprise a language model?">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lyramakesmusic.github.io/perplexity-game/preview.png">
+<meta name="theme-color" content="#6336d4">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -41,10 +53,10 @@
 <div id="categories" role="status"></div>
 </div>
 </article>
-<div id="loading" role="status"><span>Loading browser runtime?</span><progress max="100" aria-label="Model download"></progress><button id="retry" hidden>Retry</button></div>
+<div id="loading" role="status"><span>Loading browser runtime&hellip;</span><progress max="100" aria-label="Model download"></progress><button id="retry" hidden>Retry</button></div>
 <div class="actions">
 <button class="primary" id="submit">Score it <svg viewBox="0 0 28 22"><path d="M2 11h23m-9-9 9 9-9 9"/></svg></button>
-<button id="share" hidden><svg viewBox="0 0 24 24"><path d="M5 5h11v14H5zM9 2h10v13" transform="translate(0 1)"/></svg>Copy result</button>
+<button id="share" hidden><svg viewBox="0 0 24 24"><path d="M5 5h11v14H5zM9 2h10v13" transform="translate(0 1)"/></svg>Share score</button>
 <button id="again" hidden class="primary">Play again <svg viewBox="0 0 24 24"><path d="M3 10a9.3 9.3 0 1 1 1 7M3 4v6h6"/></svg></button>
 </div>
 <div role="status" class="verdict"></div>

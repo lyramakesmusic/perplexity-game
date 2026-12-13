@@ -1,4 +1,4 @@
-const NAME='perplexed-shell-1'
+const NAME='perplexed-shell-2'
 const start=new URL('./',self.location).href
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(NAME)
@@ -13,9 +13,9 @@ self.addEventListener('fetch',e=>{
    e.respondWith((async()=>{
      try{
        const resp=await fetch(r)
-       if(resp.ok)return resp
+       if(resp.ok){const c=await caches.open(NAME);await c.put(start,resp.clone()).catch(()=>{});return resp}
      }catch{}
-     return (await caches.match(start))||Response.error()
+     return (await (await caches.open(NAME)).match(start))||Response.error()
    })())
  }else if(u.hostname==='cdn.jsdelivr.net'){
    e.respondWith((async()=>{

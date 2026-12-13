@@ -46,17 +46,45 @@ function mark(key){
 let revision=0,timer,current,busy=false
 const storage='perplexed-press-live'
 let games=[]
-try{games=JSON.parse(localStorage.getItem(storage)||'[]')}catch{}
+try{games=JSON.parse(localStorage.getItem(storage)||'[]').map(g=>({...g,value:finalScore(g.tokens,g.verdict)}))}catch{}
+function limitInput(){
+ if(!inputTokenizer)return false
+ const ids=inputTokenizer.encode(field.value,{add_special_tokens:false})
+ if(ids.length<=63)return false
+ const pos=field.selectionStart
+ // Never end a paste inside a multibyte character.
+ for(let n=63;n>=0;n--){
+   const prefix=inputTokenizer.decode(ids.slice(0,n),{skip_special_tokens:false,clean_up_tokenization_spaces:false})
+   if(field.value.startsWith(prefix)&&inputTokenizer.encode(prefix,{add_special_tokens:false}).length<=63){
+     field.value=prefix
+     field.setSelectionRange(Math.min(pos,prefix.length),Math.min(pos,prefix.length))
+     break
+   }
+ }
+ return true
+}
+function sizeType(value){
+ const measure=$('.ruled').clientWidth
+ const len=Math.max(1,Array.from(value).length)
+ const max=measure<500?22:30
+ const min=measure<500?16:20
+ const size=Math.min(max,Math.max(min,Math.sqrt(400*measure/len)*.63))
+ $('.ruled').style.fontSize=Math.floor(size)+'px'
+}
 function resize(){
+ sizeType(field.value)
  field.style.height='auto'
  field.style.height=field.scrollHeight+'px'
 }
+field.oncompositionstart=()=>{composing=true}
+field.oncompositionend=()=>{composing=false;field.dispatchEvent(new Event('input'))}
 field.oninput=()=>{
- status.textContent=''
+ if(composing)return
+ status.textContent=limitInput()?'63-token limit reached.':''
  resize()
  clearTimeout(timer)
  const id=++revision,text=field.value
- if(!text.trim()){mark(null);return}
+ if(!text.trim() || !inputTokenizer || busy){mark(null);return}
  timer=setTimeout(async()=>{
   try{
    const result=await (await engine).classify(text)
@@ -96,6 +124,7 @@ function render(game,record){
  $('#badge').textContent=record?'New high score!':'Your score'
  $('output').textContent=fmt(game.value)
  $('#tally div').style.fontSize='clamp(26px,'+Math.min(10,113/fmt(game.value).length)+'vw,'+Math.min(116,1150/fmt(game.value).length)+'px)'
+ sizeType(sentence(game))
  const colors=['#244fba','#4a43bc','#713ac2','#8c35b7','#ae2c91','#d72056','#d8322a','#df4800']
  $('#heat').replaceChildren(...game.tokens.map(({text,bits},i)=>{
   const el=document.createElement('span')
@@ -115,7 +144,9 @@ submit.onclick=async()=>{
  revision++
  status.textContent='Reading your sentence…'
  try{
-  const {tokens,verdict}=await (await engine).score(field.value)
+  if(!inputTokenizer)await ready
+  limitInput()
+  const {tokens,verdict}=await engine.score(field.value)
   const game={tokens,verdict,value:finalScore(tokens,verdict)}
   const record=games.length&&games.every(g=>g.value<game.value)
   games.unshift(game)
@@ -128,10 +159,6 @@ submit.onclick=async()=>{
 field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit.click()}}
 $('#again').onclick=()=>display(null)
 const sentence=game=>game.tokens.map(t=>t.text).join('')
-share.onclick=async()=>{
- const text=`Perplexed · ${fmt(current.value)} · ${labels[current.verdict]}\n“${sentence(current)}”\n${location.protocol==='file:'?'https://lyramakesmusic.github.io/perplexity-game/':location.origin+location.pathname}`
- try{await navigator.clipboard.writeText(text);status.textContent='Copied!'}catch{window.prompt('Copy your result',text)}
-}
 function show(title){
  $('h2').textContent=title
  $('#content').replaceChildren()
@@ -151,7 +178,7 @@ $('#history').onclick=()=>{
  }
 }
 $('#help').onclick=()=>{
- show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. An <strong>actual sentence</strong> earns a bonus. Bullshit gets the base score, word salad takes a penalty and keysmash scores nothing.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
+ show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. Bonuses apply to average bits before conversion to perplexity.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
 }
 dialog.onclick=e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()}
-window.addEventListener('resize',()=>{if(!field.hidden)resize()})
+window.addEventListener('resize',()=>{if(!field.hidden)resize();else if(current)sizeType(sentence(current))})
