@@ -384,7 +384,7 @@ const bar=document.querySelector('#loading progress')
 const caption=document.querySelector('#loading span')
 const retry=document.querySelector('#retry')
 const loading=document.querySelector('#loading')
-const show=msg=>{caption.textContent=msg}
+const downloadMessage=msg=>{caption.textContent=msg}
 const cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)
 async function cachedJSON(url){
  const cache=await cachePromise
@@ -400,7 +400,7 @@ async function fetchModelCached(url){
  const cache=await cachePromise
  const hit=await cache?.match(url)
  if(hit){
-   show('Opening saved model…')
+   downloadMessage('Opening saved model…')
    const data=await hit.arrayBuffer()
    if(data.byteLength===size)return new Uint8Array(data)
    await cache.delete(url)
@@ -418,12 +418,12 @@ async function fetchModelCached(url){
    const percent=Math.floor(100*used/size)
    if(prev!==percent){
      bar.value=percent
-     show('Downloading model · '+percent+'% of 620 MiB')
+     downloadMessage('Downloading model · '+percent+'% of 620 MiB')
      prev=percent
    }
  }
  if(used!==size)throw Error('Incomplete model')
- show('Saving model…')
+ downloadMessage('Saving model…')
  if(cache)await cache.put(url,new Response(bytes)).catch(()=>{})
  return bytes
 }
@@ -439,13 +439,13 @@ async function boot(){
      }catch{}
    }
    const m=await initModel({modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
-     if(msg.startsWith('compiling')){bar.removeAttribute('value');show('Starting model…')}
+     if(msg.startsWith('compiling')){bar.removeAttribute('value');downloadMessage('Starting model…')}
    }})
    loading.hidden=true
    return m
  }catch(err){
    console.error(err)
-   show('Couldn’t load the model. Check your connection.')
+   downloadMessage('Couldn’t load the model. Check your connection.')
    bar.hidden=true
    retry.hidden=false
    return null
