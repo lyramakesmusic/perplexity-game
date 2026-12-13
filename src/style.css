@@ -134,3 +134,4 @@ progress::-moz-progress-bar{background:var(--gold)}
  #categories{grid-template-columns:1fr auto;font-size:clamp(11.5px,3.55vw,15px)}
  #categories span{padding:.4em .45em;gap:.28em}
 }
+#content #save #copyImage{background:var(--violet)}

@@ -152,6 +152,7 @@ progress::-moz-progress-bar{background:var(--gold)}
  #categories{grid-template-columns:1fr auto;font-size:clamp(11.5px,3.55vw,15px)}
  #categories span{padding:.4em .45em;gap:.28em}
 }
+#content #save #copyImage{background:var(--violet)}
 </style>
 </head>
 <body>
@@ -790,17 +791,27 @@ function renderCard(game,hide=false){
  c.beginPath();c.roundRect(0,0,1080,680,48);c.clip();grid()
  icon('#imp',46,32,.72)
  text('Perplexed',162,105,64,700,ink)
- const label=verdictLabel(game.verdict)
- c.save();c.translate(1030,58);c.rotate(-.055)
- c.font='600 34px P'
- const width=c.measureText(label).width+112
- box(-width,-28,width,78,39,gold,4)
- text(label,-width+76,22,34,600,ink)
- c.translate(-width+16,-13);c.scale(2,2)
- c.strokeStyle=ink;c.lineWidth=1.7;c.lineCap='round'
- c.beginPath();c.arc(12,12,10.6,0,7);c.stroke()
- c.stroke(new Path2D(faces[Object.keys(labels).indexOf(game.verdict)]))
- c.restore()
+ text('lyramakesmusic.github.io/perplexity-game',1030,85,26,500,'#534963','right',522)
+ // All four choices travel with the card, even when the sentence is hidden.
+ c.font='600 29px P'
+ const choices=Object.keys(labels).map(key=>({key,label:verdictLabel(key),width:c.measureText(verdictLabel(key)).width+72}))
+ const gap=(1000-choices.reduce((sum,x)=>sum+x.width,0))/3
+ let left=40
+ choices.forEach(({key,label,width},i)=>{
+   const selected=key===game.verdict
+   const tone=selected?ink:'#534963'
+   c.save();c.translate(left+width/2,631)
+   if(selected)c.rotate(-.045)
+   c.translate(-width/2,0)
+   if(selected)box(0,-31,width,62,31,gold,3)
+   text(label,56,10,29,600,tone)
+   c.translate(13,-17);c.scale(1.45,1.45)
+   c.strokeStyle=tone;c.lineWidth=1.7;c.lineCap='round'
+   c.beginPath();c.arc(12,12,10.6,0,7);c.stroke()
+   c.stroke(new Path2D(faces[i]))
+   c.restore()
+   left+=width+gap
+ })
  const number=fmt(game.value)
  const colors=['#515b85','#585582','#66517f','#794e7b','#91486a','#a33f56','#ad423c','#b54c25']
  const chunks=game.tokens.map(t=>({s:t.text.replace(/\s/g,' '),color:colors[Math.min(7,Math.max(0,Math.floor(t.bits/2)))]}))
@@ -843,7 +854,7 @@ function renderCard(game,hide=false){
    last.parts.push(dots);last.width+=dots.width
  }
  const height=Math.max(154,lines.length*size*1.22+36)
- const top=588-height,cy=(top+126)/2
+ const top=574-height,cy=(top+126)/2
  const numSize=Math.min(182,(top-146)*.95)
  c.font='600 '+numSize+'px P'
  const scale=Math.min(1,792/c.measureText(number).width)
@@ -862,7 +873,7 @@ function renderCard(game,hide=false){
      for(const t of parts){text(t.s,x,y,size,500,t.color);x+=t.width}
    })
  }
- text('lyramakesmusic.github.io/perplexity-game',540,648,27,500,'#534963','center')
+
  box(3,3,1074,674,46,'transparent',5)
  const small=document.createElement('canvas')
  small.width=600;small.height=378
@@ -894,21 +905,22 @@ share.onclick=async()=>{
  const game=current
  if(!game)return
  const content=show('Share score')
- content.innerHTML='<div id="art"></div><label><input type="checkbox"> Hide sentence</label><div id="save"><button id="send">Share image</button><button id="savePNG">Save PNG</button><button id="copyText">Copy text</button></div><div id="feedback" role="status"></div>'
+ content.innerHTML='<div id="art"></div><label><input type="checkbox"> Hide sentence</label><div id="save"><button id="copyImage">Copy image</button><button id="send">Share image</button><button id="savePNG">Save PNG</button><button id="copyText">Copy text</button></div><div id="feedback" role="status"></div>'
  await artFonts()
  if(!dialog.open || !$('#art'))return
  const check=$('#content input')
  let file
  async function redraw(){
-   $('#send').disabled=$('#savePNG').disabled=true
+   $('#feedback').textContent=''
+   $('#copyImage').disabled=$('#send').disabled=$('#savePNG').disabled=true
    const card=renderCard(game,check.checked)
    $('#art').replaceChildren(card)
    const blob=await png(card)
    if(!card.isConnected)return
-   $("#send").disabled=$("#savePNG").disabled=false
+   $('#copyImage').disabled=$('#send').disabled=$("#savePNG").disabled=false
    file=new File([blob],'perplexed-'+Math.round(game.value)+'.png',{type:'image/png'})
-   $('#send').textContent=navigator.canShare?.({files:[file]})?'Share image':'Copy image'
-   $('#send').hidden=!navigator.canShare?.({files:[file]}) && !navigator.clipboard?.write
+   $('#send').hidden=!navigator.canShare?.({files:[file]})
+   $('#copyImage').hidden=!navigator.clipboard?.write || !window.ClipboardItem
  }
  check.onchange=redraw
  await redraw()
@@ -917,11 +929,17 @@ share.onclick=async()=>{
    const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(file);a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }
- $('#send').onclick=async()=>{
+ const feedback=$('#feedback')
+ $('#copyImage').onclick=async()=>{
+   const image=file
    try{
-     if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]})
-     else{await navigator.clipboard.write([new ClipboardItem({'image/png':file})]);$('#feedback').textContent='Image copied!'}
-   }catch(e){if(e.name!=='AbortError')$('#feedback').textContent='Try Save PNG instead.'}
+     await navigator.clipboard.write([new ClipboardItem({'image/png':image})])
+     if(image===file)feedback.textContent='Image copied!'
+   }catch{feedback.textContent='Clipboard unavailable. Try Save PNG.'}
+ }
+ $('#send').onclick=async()=>{
+   try{await navigator.share({files:[file]})}
+   catch(e){if(e.name!=='AbortError')feedback.textContent='Try Save PNG instead.'}
  }
  $('#copyText').onclick=async()=>{
    const value='Perplexed · '+fmt(game.value)+' · '+verdictLabel(game.verdict)+'\n'+(check.checked?'':sentence(game)+'\n')+'https://lyramakesmusic.github.io/perplexity-game/'
