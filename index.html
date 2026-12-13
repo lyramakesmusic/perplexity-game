@@ -789,30 +789,31 @@ async function artFonts(){
 function renderCard(game,hide=false){
  const {canvas,c,box,text,icon,grid}=graphic(1080,680)
  c.beginPath();c.roundRect(0,0,1080,680,48);c.clip();grid()
- icon('#imp',46,32,.72)
- text('Perplexed',162,105,64,700,ink)
- text('lyramakesmusic.github.io/perplexity-game',1030,85,26,500,'#534963','right',522)
- // All four choices travel with the card, even when the sentence is hidden.
- c.font='600 29px P'
- const choices=Object.keys(labels).map(key=>({key,label:verdictLabel(key),width:c.measureText(verdictLabel(key)).width+72}))
- const gap=(1000-choices.reduce((sum,x)=>sum+x.width,0))/3
- let left=40
- choices.forEach(({key,label,width},i)=>{
+ icon('#imp',45,27,.68)
+ text('Perplexed',155,94,62,700,ink)
+ text('lyramakesmusic.github.io/perplexity-game',49,153,24,500,'#534963','left',486)
+ const number=fmt(game.value)
+ c.font='600 128px P'
+ const scale=Math.min(1,420/c.measureText(number).width)
+ const half=scale*c.measureText(number).width/2
+ text(number,790,90+43*scale,128*scale,600,'#52379e','center')
+ icon('#rays',790-half-10,73,.48,-1);icon('#rays',790+half+10,73,.48)
+ Object.keys(labels).forEach((key,i)=>{
    const selected=key===game.verdict
    const tone=selected?ink:'#534963'
-   c.save();c.translate(left+width/2,631)
-   if(selected)c.rotate(-.045)
-   c.translate(-width/2,0)
-   if(selected)box(0,-31,width,62,31,gold,3)
-   text(label,56,10,29,600,tone)
-   c.translate(13,-17);c.scale(1.45,1.45)
+   const label=verdictLabel(key)
+   c.font='600 41px P'
+   const width=c.measureText(label).width+105
+   c.save();c.translate(i%2?527:48,i<2?547:629)
+   if(selected)c.rotate(-.027)
+   if(selected)box(0,-36,width,74,37,gold,3)
+   text(label,80,15,41,600,tone)
+   c.translate(17,-24);c.scale(2,2)
    c.strokeStyle=tone;c.lineWidth=1.7;c.lineCap='round'
    c.beginPath();c.arc(12,12,10.6,0,7);c.stroke()
    c.stroke(new Path2D(faces[i]))
    c.restore()
-   left+=width+gap
- })
- const number=fmt(game.value)
+ }) 
  const colors=['#515b85','#585582','#66517f','#794e7b','#91486a','#a33f56','#ad423c','#b54c25']
  const chunks=game.tokens.map(t=>({s:t.text.replace(/\s/g,' '),color:colors[Math.min(7,Math.max(0,Math.floor(t.bits/2)))]}))
  const words=[]
@@ -843,9 +844,9 @@ function renderCard(game,hide=false){
    }
    return lines
  }
- let size=42,lines=hide?[]:wrap(size)
- while(lines.length*size*1.22>264 && size>26)lines=wrap(--size)
- const maxRows=Math.floor(264/(size*1.22))
+ let size=47,lines=hide?[]:wrap(size)
+ while(lines.length*size*1.22>270 && size>24)lines=wrap(--size)
+ const maxRows=Math.floor(270/(size*1.22))
  if(lines.length>maxRows){
    lines.length=maxRows
    const last=lines.at(-1)
@@ -853,14 +854,7 @@ function renderCard(game,hide=false){
    while(last.width+dots.width>934)last.width-=last.parts.pop().width
    last.parts.push(dots);last.width+=dots.width
  }
- const height=Math.max(154,lines.length*size*1.22+36)
- const top=574-height,cy=(top+126)/2
- const numSize=Math.min(182,(top-146)*.95)
- c.font='600 '+numSize+'px P'
- const scale=Math.min(1,792/c.measureText(number).width)
- const half=scale*c.measureText(number).width/2
- text(number,540,cy+.34*numSize*scale,numSize*scale,600,'#52379e','center')
- icon('#rays',540-half-20,cy-24,.7,-1);icon('#rays',540+half+20,cy-24,.7)
+ const height=295,top=184
  box(47,top+5,994,height,19,ink)
  box(42,top,994,height,19,cream,3)
  if(hide){
