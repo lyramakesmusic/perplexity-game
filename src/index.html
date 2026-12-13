@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perplexed — Surprise a language model</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="rays" viewBox="0 0 65 72">
+<path fill="currentColor" d="M3 31Q29 3 40 2Q47 2 44 9L7 35Q2 38 3 31M11 44Q53 29 60 33Q66 38 59 41L12 49Q8 48 11 44M9 57Q35 59 43 65Q47 74 38 71L8 61Z"/>
+</symbol>
+<symbol id="imp" viewBox="0 0 142 129">
+<path fill="currentColor" d="M18 53 3 31 32 34 25 8 50 23 59 0 73 21 93 2 94 26 124 13 113 39 141 37 121 57 142 70 118 77 133 101 103 94 106 121 84 106 72 129 62 107 35 126 39 100 10 109 24 84 0 79 18 67 0 52Z"/>
+<g transform="rotate(-12 70 60)" fill="#fffced">
+<ellipse cx="52" cy="57" rx="16" ry="23"/><ellipse cx="89" cy="57" rx="16" ry="23"/>
+<g fill="currentColor" class="eyes"><ellipse cx="57" cy="63" rx="8" ry="12"/><ellipse cx="94" cy="63" rx="8" ry="12"/></g>
+<path d="M63 92q9-11 17-1" fill="none" stroke="#fffced" stroke-width="4" stroke-linecap="round"/>
+</g></symbol>
+</defs>
+</svg>
+<nav>
+<button id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2.2Q12 12 12 14M12 17v.1"/></svg>How to play</button>
+<button id="history"><svg viewBox="0 0 24 24"><path d="M3 10a9.3 9.3 0 1 1 1 7M3 4v6h6m3-3v6l4 2"/></svg>History</button>
+</nav>
+<main>
+<header>
+<h1><svg class="imp"><use href="#imp"/></svg>Perplexed<svg class="rays"><use href="#rays"/></svg></h1>
+<p>Surprise a language model. The stranger your sentence, the higher your score.</p>
+</header>
+<section id="tally" hidden><small id="badge">Your score</small><div><svg class="rays"><use href="#rays"/></svg><output></output><svg class="rays"><use href="#rays"/></svg></div></section>
+<article>
+<div class="paper">
+<div class="ruled">
+<textarea rows="3" aria-label="Your sentence" placeholder="Write something unexpected…" spellcheck="false"></textarea>
+<div id="heat" hidden></div>
+</div>
+<div id="legend" hidden>Expected <i></i> Surprising</div>
+<div id="categories" role="status"></div>
+</div>
+</article>
+<div id="loading" role="status"><span>Loading browser runtime?</span><progress max="100" aria-label="Model download"></progress><button id="retry" hidden>Retry</button></div>
+<div class="actions">
+<button class="primary" id="submit">Score it <svg viewBox="0 0 28 22"><path d="M2 11h23m-9-9 9 9-9 9"/></svg></button>
+<button id="share" hidden><svg viewBox="0 0 24 24"><path d="M5 5h11v14H5zM9 2h10v13" transform="translate(0 1)"/></svg>Copy result</button>
+<button id="again" hidden class="primary">Play again <svg viewBox="0 0 24 24"><path d="M3 10a9.3 9.3 0 1 1 1 7M3 4v6h6"/></svg></button>
+</div>
+<div role="status" class="verdict"></div>
+</main>
+<dialog><form method="dialog"><button aria-label="Close">×</button></form><h2></h2><div id="content"></div></dialog>
+<script type="module" src="game.js"></script>
+</body>
+</html>

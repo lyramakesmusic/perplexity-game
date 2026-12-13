@@ -1,0 +1,105 @@
+﻿const assets='https://huggingface.co/lyraaaa/perplexity-game/resolve/47203f23c6bb33cb49ab5688f008b0d82f3739a3'
+const size=650119033
+const bar=document.querySelector('#loading progress')
+const caption=document.querySelector('#loading span')
+const retry=document.querySelector('#retry')
+const loading=document.querySelector('#loading')
+const show=msg=>{caption.textContent=msg}
+const cachePromise=window.caches?.open('perplexed-assets-v1').catch(()=>null)
+async function cachedJSON(url){
+ const cache=await cachePromise
+ const hit=await cache?.match(url)
+ if(hit)return hit.json()
+ const r=await fetch(url)
+ if(!r.ok)throw Error('Tokenizer unavailable')
+ const json=await r.json()
+ if(cache)await cache.put(url,new Response(JSON.stringify(json))).catch(()=>{})
+ return json
+}
+async function fetchModelCached(url){
+ const cache=await cachePromise
+ const hit=await cache?.match(url)
+ if(hit){
+   show('Opening saved model…')
+   const data=await hit.arrayBuffer()
+   if(data.byteLength===size)return new Uint8Array(data)
+   await cache.delete(url)
+ }
+ const r=await fetch(url)
+ if(!r.ok)throw Error('Model download failed')
+ const bytes=new Uint8Array(size)
+ const reader=r.body.getReader()
+ let used=0,prev=-1
+ for(;;){
+   const {done,value}=await reader.read()
+   if(done)break
+   bytes.set(value,used)
+   used+=value.byteLength
+   const percent=Math.floor(100*used/size)
+   if(prev!==percent){
+     bar.value=percent
+     show('Downloading model · '+percent+'% of 620 MiB')
+     prev=percent
+   }
+ }
+ if(used!==size)throw Error('Incomplete model')
+ show('Saving model…')
+ if(cache)await cache.put(url,new Response(bytes)).catch(()=>{})
+ return bytes
+}
+async function boot(){
+ try{
+   if(location.protocol!=='file:' && 'serviceWorker' in navigator){
+     try{
+       await navigator.serviceWorker.register('./sw.js')
+       await navigator.serviceWorker.ready
+       if(!navigator.serviceWorker.controller)await Promise.race([
+         new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true})),
+         new Promise(resolve=>setTimeout(resolve,1500))])
+     }catch{}
+   }
+   const m=await initModel({modelUrl:assets+'/qwen35_08b_q4.onnx',tokenizerBaseUrl:assets,onStatus:msg=>{
+     if(msg.startsWith('compiling')){bar.removeAttribute('value');show('Starting model…')}
+   }})
+   loading.hidden=true
+   return m
+ }catch(err){
+   console.error(err)
+   show('Couldn’t load the model. Check your connection.')
+   bar.hidden=true
+   retry.hidden=false
+   return null
+ }
+}
+retry.onclick=()=>location.reload()
+const ready=boot()
+let latest,serial=Promise.resolve(),generation=0
+function queue(fn){
+ const task=serial.then(fn)
+ serial=task.catch(()=>{})
+ return task
+}
+function checkText(text,tokenizer){
+ if(tokenizer.encode(text,{add_special_tokens:false}).length>63)throw Error('Try a shorter sentence (63 tokens max).')
+}
+const engine={
+ classify(text){
+   if(latest?.text===text)return latest.task
+   const id=++generation
+   const task=queue(async()=>{
+     const m=await ready
+     if(!m||id!==generation)return null
+     checkText(text,m.tokenizer)
+     return classify(text)
+   })
+   latest={text,task}
+   return task
+ },
+ async score(text){
+   const state=await this.classify(text)
+   if(!state)throw Error('Model unavailable. Reload to retry.')
+   const result=await queue(()=>score(text))
+   const verdict=Object.keys(state.probs).reduce((a,b)=>state.probs[b]>state.probs[a]?b:a)
+   return {...result,verdict}
+ }
+}

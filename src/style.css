@@ -1,0 +1,118 @@
+@font-face{font-family:P;src:url(../web/fonts/Perplexed-Regular.woff2);font-weight:400}
+@font-face{font-family:P;src:url(../web/fonts/Perplexed-Medium.woff2);font-weight:500}
+@font-face{font-family:P;src:url(../web/fonts/Perplexed-Semibold.woff2);font-weight:600}
+@font-face{font-family:P;src:url(../web/fonts/Perplexed-Bold.woff2);font-weight:700}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#201b27;--paper:#fffdf3;--gold:#ffdc50;--violet:#6336d4;--line:1.65em}
+body{margin:0;background:#ded6fc radial-gradient(#bcb1df 1px, transparent 1.3px) center/19px 19px;color:var(--ink);font:500 18px/1.4 P,sans-serif;min-height:100svh}
+button,textarea{font:inherit;color:inherit;background:transparent;border:0;padding:0}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.5em;font-weight:600;transition:transform .16s}
+button:hover{transform:translateY(-2px)}
+button:focus-visible{outline:3px dashed var(--violet);outline-offset:6px}
+button svg,#categories svg{width:1.28em;height:1.28em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav{display:flex;justify-content:space-between;padding:clamp(20px,3vw,48px) 4vw;font-size:17px}
+main{text-align:center;width:min(850px,91%);margin:clamp(20px,calc(19svh - 134px),120px) auto 0;padding-bottom:32px}
+h1{display:inline-flex;align-items:center;justify-content:center;margin:0;letter-spacing:-.065em;font-size:clamp(42px,13.2vw,116px);line-height:1;position:relative}
+.imp{width:1.11em;height:1.04em;margin-right:.09em;animation:bob 4s ease-in-out infinite}
+.rays{height:.52em;width:.5em;margin-left:.04em;align-self:flex-start}
+@keyframes bob{50%{transform:translateY(-.045em) rotate(-7deg)}}
+header p{font-size:clamp(17px,2.2vw,22px);margin:20px auto 0;letter-spacing:-.018em}
+article{position:relative;margin:clamp(34px,5.5vh,68px) auto 36px}
+article:before,.paper{background:var(--paper);border:2px solid;border-radius:14px}
+article:before{content:'';position:absolute;inset:0;background:#f7edcc;transform:rotate(-1.5deg) translateY(5px);box-shadow:2px 3px}
+article:after{content:'';position:absolute;right:6%;top:-.95em;width:7.4em;height:2.1em;transform:rotate(8deg);background:repeating-linear-gradient(110deg,#ffdb51de 0 7px,#ffd134de 7px 9px);clip-path:polygon(0 0,100% 0,98% 15%,100% 32%,98% 46%,100% 62%,98% 80%,100% 100%,0 100%,2% 80%,0 66%,2% 47%,0 31%,2% 17%);pointer-events:none}
+.paper{position:relative;padding:36px 5% 22px}
+.ruled{font:500 clamp(24px,3.5vw,36px)/var(--line) P,sans-serif;text-align:left;background:linear-gradient(to top,#cccbcf 1px,transparent 1px) 0 0/100% var(--line)}
+textarea,#heat{display:block;letter-spacing:-.023em;width:100%;resize:none;outline:none;overflow-wrap:anywhere;white-space:pre-wrap;max-height:45svh;overflow:auto;caret-color:var(--violet)}
+textarea::placeholder{color:#918d93}
+#categories{display:flex;align-items:center;justify-content:space-between;margin:25px -1% 0;gap:4px;font-size:clamp(14px,1.85vw,18px)}
+#categories span{display:flex;align-items:center;gap:.38em;padding:.35em .6em;border-radius:30px;color:#777479;transition:color .16s,transform .28s cubic-bezier(.2,.8,.28,1.35)}
+#categories svg{width:1.5em;height:1.5em;stroke-width:1.7}
+#categories{position:relative;isolation:isolate}
+#categories .active{color:var(--ink);transform:rotate(-3deg)}
+#sticker{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;
+  border-radius:30px;background:var(--gold);box-shadow:0 0 0 1.5px var(--ink);
+  translate:var(--x) var(--y);rotate:-3deg}
+@media(prefers-reduced-motion:no-preference){
+ #sticker.moving{transition:translate .38s cubic-bezier(.32,.04,.2,1.12),width .34s ease,height .34s ease}
+ #sticker:not([hidden]),#categories .active{animation:rock 3.6s ease-in-out infinite}
+ @keyframes rock{0%,58%,100%{rotate:-3deg}72%{rotate:-.6deg}86%{rotate:-4deg}}
+ #categories .active{transform:none}
+}
+.actions{display:flex;justify-content:center;align-items:center;gap:32px;font-size:20px}
+.primary{background:var(--ink);color:var(--paper);border-radius:50px;padding:15px 39px;gap:22px;font-size:23px}
+.primary svg{color:var(--gold)}
+.primary:hover{background:var(--violet);box-shadow:0 4px var(--ink)}
+.primary:active{transform:translateY(2px);box-shadow:none}
+.verdict{font-size:15px;margin:15px auto;max-width:520px}
+.result main{margin-top:-24px}
+.result h1{font-size:48px}
+.result header p{display:none}
+#tally{margin-top:28px}
+small{font-weight:700;text-transform:uppercase;letter-spacing:.15em}
+#tally div{display:flex;justify-content:center;align-items:center;font-size:clamp(48px,10vw,116px);color:var(--violet);line-height:1.1;font-weight:700;letter-spacing:-.05em}
+#tally svg{align-self:center;margin:0 .18em;color:var(--ink)}
+#tally svg:first-child{transform:scaleX(-1)}
+.result article{margin-top:34px}
+#heat{font-weight:600}
+#heat span,output{display:inline;animation:reveal .45s both}
+@keyframes reveal{from{opacity:0;filter:blur(6px)}}
+#legend{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:14px;margin-top:18px}
+i{width:94px;height:7px;border-radius:10px;background:linear-gradient(90deg,#244fba,#8c35b7,#d72056,#df4800)}
+dialog{width:min(510px,92%);padding:32px;background:var(--paper);color:inherit;border:2px solid;border-radius:15px;box-shadow:4px 5px}
+dialog::backdrop{background:#241c3b80}
+form{float:right;font-size:30px}
+h2{margin:0 0 22px;letter-spacing:-.04em}
+#content button{display:flex;width:100%;justify-content:space-between;text-align:left;border-top:1px solid #ccc;padding:15px 0}
+#content span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+strong{color:var(--violet)}
+@media(max-width:700px){
+nav{font-size:15px;padding:20px}
+main{margin-top:6svh}
+header p{max-width:340px}
+.paper{padding:26px 5% 16px}
+article:after{font-size:13px}
+#categories{display:grid;grid-template-columns:1fr 1fr;margin-top:16px;justify-items:start}
+.actions{font-size:16px;gap:18px}
+.primary{font-size:19px;padding:14px 24px;gap:12px}
+.result main{margin-top:10px}
+.result h1{font-size:36px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:no-preference){
+  #tally div{animation:stamp .62s cubic-bezier(.18,.75,.17,1.24) both}
+  #tally .rays{animation:flash .38s .35s both}
+  @keyframes stamp{0%{opacity:0;transform:scale(.35) rotate(-10deg)}65%{opacity:1;transform:scale(1.06) rotate(2deg)}100%{transform:scale(1)}}
+  @keyframes flash{from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}
+}
+@media(max-width:375px){
+ #categories{font-size:12px}
+ .actions{font-size:14px;gap:12px}
+ .primary{font-size:17px;padding:13px 20px}
+}
+/* Let the logo and sheet move independently between writing and scoring. */
+@media(prefers-reduced-motion:no-preference){
+ h1{view-transition-name:wordmark}
+ article{view-transition-name:sheet}
+ .actions{view-transition-name:controls}
+ header p{view-transition-name:prompt}
+ #tally{view-transition-name:tally}
+ ::view-transition-group(*){animation-duration:520ms;animation-timing-function:cubic-bezier(.22,.8,.23,1)}
+ ::view-transition-old(root){animation:none;opacity:0}
+ ::view-transition-new(root){animation:none}
+ ::view-transition-old(sheet),::view-transition-old(controls){animation:depart 230ms ease-out both}
+ ::view-transition-new(sheet),::view-transition-new(controls){animation:arrive 340ms ease-out both}
+ ::view-transition-old(tally),::view-transition-old(prompt){animation:depart 160ms ease-out both}
+ ::view-transition-new(tally),::view-transition-new(prompt){animation:arrive 260ms 200ms ease-out both}
+ #tally div{animation-delay:200ms}
+ #tally .rays{animation-delay:540ms}
+ @keyframes depart{to{opacity:0}}
+ @keyframes arrive{from{opacity:0}}
+}
+#loading{width:min(100%,360px);margin:0 auto 20px;font-size:15px}
+#loading progress{display:block;appearance:none;border:1.5px solid var(--ink);background:var(--paper);border-radius:10px;overflow:hidden;width:100%;height:12px;margin:8px auto}
+progress::-webkit-progress-bar{background:var(--paper)}
+progress::-webkit-progress-value{background:var(--gold)}
+progress::-moz-progress-bar{background:var(--gold)}
+#retry{margin-left:8px;text-decoration:underline}
