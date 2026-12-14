@@ -30,6 +30,17 @@ async function loadOrt(cpuOnly) {
   return ortPromise;
 }
 
+// User text must never inject model controls. Split reserved tokens into
+// ordinary vocabulary pieces, preserving exactly what the player typed.
+function playerIds(tokenizer, text) {
+  const encode = s => tokenizer.encode(s, {add_special_tokens:false});
+  return encode(text).flatMap(id => {
+    if (id < EOS_START_TOKEN_ID) return id;
+    const literal = tokenizer.decode([id], {skip_special_tokens:false});
+    return [...encode(literal.slice(0,1)), ...encode(literal.slice(1))];
+  });
+}
+
 async function loadTokenizer(baseUrl) {
   if (!tokenizerPromise) {
     tokenizerPromise = (async () => {
@@ -148,7 +159,7 @@ export async function score(text, opts = {}) {
   const { ort, run, tokenizer } = await initModel(opts);
 
   const tTok0 = performance.now();
-  const encodedIds = tokenizer.encode(text, { add_special_tokens: false });
+  const encodedIds = playerIds(tokenizer, text);
   const ids = [EOS_START_TOKEN_ID, ...encodedIds].slice(0, 64);
   const tokenizeMs = performance.now() - tTok0;
 
@@ -204,7 +215,7 @@ export async function score(text, opts = {}) {
 // Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the v3 training spec.
 export async function classify(text, opts = {}) {
   const { ort, run, tokenizer } = await initModel(opts);
-  const encodedIds = tokenizer.encode(text, { add_special_tokens: false });
+  const encodedIds = playerIds(tokenizer, text);
   if (encodedIds.length === 0) {
     return {
       probs: { keysmash: 0.25, salad: 0.25, bullshit: 0.25, actual: 0.25 },

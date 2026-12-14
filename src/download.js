@@ -122,7 +122,7 @@ function queue(fn){
  return task
 }
 function checkText(text,tokenizer){
- if(tokenizer.encode(text,{add_special_tokens:false}).length>63)throw Error('Try a shorter sentence (63 tokens max).')
+ if(playerIds(tokenizer,text).length>63)throw Error('Try a shorter sentence (63 tokens max).')
 }
 const engine={
  classify(text){

@@ -51,13 +51,13 @@ let games=[]
 try{games=JSON.parse(localStorage.getItem(storage)||'[]').map(g=>({...g,value:finalScore(g.tokens,g.verdict)}))}catch{}
 function limitInput(){
  if(!inputTokenizer)return false
- const ids=inputTokenizer.encode(field.value.trimEnd(),{add_special_tokens:false})
+ const ids=playerIds(inputTokenizer,field.value.trimEnd())
  if(ids.length<=63)return false
  const pos=field.selectionStart
  // Never end a paste inside a multibyte character.
  for(let n=63;n>=0;n--){
    const prefix=inputTokenizer.decode(ids.slice(0,n),{skip_special_tokens:false,clean_up_tokenization_spaces:false})
-   if(field.value.startsWith(prefix)&&inputTokenizer.encode(prefix,{add_special_tokens:false}).length<=63){
+   if(field.value.startsWith(prefix)&&playerIds(inputTokenizer,prefix).length<=63){
      field.value=prefix
      field.setSelectionRange(Math.min(pos,prefix.length),Math.min(pos,prefix.length))
      break
@@ -183,7 +183,7 @@ $('#history').onclick=()=>{
  }
 }
 $('#help').onclick=()=>{
- show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. The first three tokens count for 25%, 50% and 75% while the model gets its bearings. We divide the weighted bits by the token count plus four and apply bonuses before converting to points.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
+ show('How to play').innerHTML='<p>Write a sentence that makes sense to a human and catches a language model off guard. Press Enter to score it.</p><p>The highlighted face shows how your writing reads so far. Keysmash and word salad keep the base score. Bullshit earns 1.2&times; and an actual sentence earns 1.5&times;. A surprising word earns more when the words around it are predictable. Each token contributes up to 18 bits. The first three tokens count for 25%, 50% and 75% while the model gets its bearings. We divide the weighted bits by the token count plus four and apply bonuses before converting to points.</p><p>After scoring, the parts the model saw coming turn blue. Its biggest surprises turn orange.</p>'
 }
 dialog.onclick=e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close()}
 window.addEventListener('resize',()=>{if(!field.hidden)resize();else if(current)sizeType(sentence(current))})
