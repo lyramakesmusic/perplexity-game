@@ -133,14 +133,14 @@ export async function initModel({
 
 const VERDICT_LABELS = ['keysmash', 'salad', 'bullshit', 'actual'];
 
-// The first logit is a binary gate. Only the remaining three compete.
+// v3 margins already include the thresholds. Use signs for the hard
+// cascade and conditional probabilities only for the soft readout.
 function decodeVerdict(logits) {
-  const ks = 1 / (1 + Math.exp(-logits[0]));
-  const best = Math.max(logits[1], logits[2], logits[3]);
-  const rest = Array.from(logits.slice(1), x => Math.exp(x - best));
-  const sum = rest.reduce((a,b) => a+b, 0);
-  const probs = [ks, ...rest.map(x => (1-ks)*x/sum)];
-  const idx = logits[0] > 0 ? 0 : 1 + rest.indexOf(Math.max(...rest));
+  const [spam, grammar, actual] = logits;
+  const idx = spam >= 0 ? 0 : grammar < 0 ? 1 : actual >= 0 ? 3 : 2;
+  const [k, g, a] = [.55, .60, .65].map((threshold, i) =>
+    1 / (1 + Math.exp(-logits[i]) * (1 - threshold) / threshold));
+  const probs = [k, (1-k)*(1-g), (1-k)*g*(1-a), (1-k)*g*a];
   return { verdict: VERDICT_LABELS[idx], confidence: probs[idx], probs };
 }
 
@@ -164,8 +164,8 @@ export async function score(text, opts = {}) {
 
   const logprobs = out.token_logprobs.data; // Float32Array [seq_len - 1]
   const expectedIds = out.expected_ids.data; // BigInt64Array [seq_len - 1]
-  const circuitLogits = out.circuit_logits.data; // Float32Array [4]
-  const features = out.circuit_acts.data; // Float32Array [15]
+  const circuitLogits = out.circuit_logits.data; // Float32Array [3]
+  const features = out.circuit_acts.data; // Float32Array [19]
 
   const tokens = [];
   for (let i = 0; i < logprobs.length; i++) {
@@ -200,15 +200,15 @@ export async function score(text, opts = {}) {
 }
 
 // Opal's lens.js live-typing contract:
-//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [15 floats] }>
-// Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the circuit's 96% training spec.
+//   classify(text) -> Promise<{ probs: { keysmash, salad, bullshit, actual }, units: [19 floats] }>
+// Runs raw unprompted (no <|endoftext|>) when len >= 2, matching the v3 training spec.
 export async function classify(text, opts = {}) {
   const { ort, run, tokenizer } = await initModel(opts);
   const encodedIds = tokenizer.encode(text, { add_special_tokens: false });
   if (encodedIds.length === 0) {
     return {
       probs: { keysmash: 0.25, salad: 0.25, bullshit: 0.25, actual: 0.25 },
-      units: new Array(15).fill(0),
+      units: new Array(19).fill(0),
     };
   }
   const ids = (encodedIds.length === 1 ? [EOS_START_TOKEN_ID, ...encodedIds] : encodedIds).slice(0, 64);
