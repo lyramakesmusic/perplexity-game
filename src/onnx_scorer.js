@@ -67,11 +67,28 @@ export async function initModel({
     onStatus('fetching Q4 model (~624 MB, cached after first load)');
     let modelBytes = await fetchModelCached(modelUrl);
     const providers = gpu ? ['webgpu', 'wasm'] : ['wasm'];
-    const create = (bytes,ep) => ort.InferenceSession.create(bytes, {
+    const create = async (bytes,ep) => {
+      if (ep === 'wasm' && typeof DecompressionStream === 'function') {
+        // Parse only the small graph in WASM. Read tensors from the original
+        // download instead of copying the entire protobuf into the WASM heap.
+        const packed = Uint8Array.from(atob('__CPU_GRAPH__'), c=>c.charCodeAt(0));
+        const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+        const graph = new Uint8Array(await new Response(stream).arrayBuffer());
+        const cpuSession = await ort.InferenceSession.create(graph, {
+          externalData: [{path:'weights.bin',data:bytes}],
+          executionProviders: [ep], graphOptimizationLevel:'disabled',
+          enableCpuMemArena:false, enableMemPattern:false,
+          extra: {session: {disable_prepacking: '1'}},
+        });
+        discardBuffer(bytes);
+        return cpuSession;
+      }
+      return ort.InferenceSession.create(applyLens(bytes), {
       executionProviders: [ep],
       graphOptimizationLevel: ep === 'wasm' ? 'disabled' : 'all',
       ...(ep === 'wasm' ? {enableCpuMemArena:false, enableMemPattern:false} : {}),
-    });
+      });
+    };
     let session = null;
     for (const ep of providers) {
       try {
@@ -80,6 +97,11 @@ export async function initModel({
         activeProvider = ep;
         break;
       } catch (err) {
+        // GPU lens edits were in-place. Restore the original offsets for CPU.
+        if (ep === 'webgpu') {
+          modelBytes = null;
+          modelBytes = await fetchModelCached(modelUrl);
+        }
         console.warn(`[onnx_scorer] ${ep} failed, trying fallback:`, err);
       }
     }

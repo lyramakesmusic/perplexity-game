@@ -6,8 +6,9 @@ const retry=document.querySelector('#retry')
 const loading=document.querySelector('#loading')
 const downloadMessage=msg=>{caption.textContent=msg}
 const safeStart=new URLSearchParams(location.search).has('safe')
-const android=/Android/i.test(navigator.userAgent)
-const useCPU=safeStart || (android && !new URLSearchParams(location.search).has('gpu'))
+const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+ (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
+const useCPU=safeStart || (mobile && !new URLSearchParams(location.search).has('gpu'))
 let cachePromise
 async function cachedJSON(url){
  const cache=await cachePromise
@@ -18,6 +19,10 @@ async function cachedJSON(url){
  const json=await r.json()
  if(cache)await cache.put(url,new Response(JSON.stringify(json))).catch(()=>{})
  return json
+}
+// Release large temporary buffers without waiting for a JS garbage collection.
+function discardBuffer(view){
+ if(view.buffer.transfer) view.buffer.transfer(0)
 }
 async function fetchModelCached(url){
  const cache=await cachePromise
@@ -32,8 +37,9 @@ async function fetchModelCached(url){
      const data=new Uint8Array(await hit.arrayBuffer())
      if(data.length!==Math.min(chunk,size-offset))break
      bytes.set(data,offset)
+     discardBuffer(data)
    }
-   if(offset>=size)return applyLens(bytes)
+   if(offset>=size)return bytes
  }
  const r=await fetch(url)
  if(!r.ok)throw Error('Model download failed')
@@ -44,6 +50,7 @@ async function fetchModelCached(url){
    if(done)break
    bytes.set(value,used)
    used+=value.byteLength
+   discardBuffer(value)
    const percent=Math.floor(100*used/size)
    if(prev!==percent){
      bar.value=percent
@@ -56,7 +63,7 @@ async function fetchModelCached(url){
  if(cache)try{
    for(let i=0;i<size;i+=chunk)await cache.put(key(i),new Response(bytes.subarray(i,i+chunk)))
  }catch(e){console.warn('Offline model storage unavailable',e)}
- return applyLens(bytes)
+ return bytes
 }
 async function boot(){
  try{
@@ -101,7 +108,7 @@ function startGame(){
  }
  return ready
 }
-if(android || safeStart){
+if(mobile || safeStart){
  bar.hidden=true
  startButton.hidden=false
  document.querySelector('#submit').hidden=true
